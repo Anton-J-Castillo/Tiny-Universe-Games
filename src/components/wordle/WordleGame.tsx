@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, startTransition } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { getDailyWord, getRandomWord } from "@/lib/wordle/words";
 import { useAuth } from "@/components/auth/AuthContext";
+import { supabase } from "@/lib/supabase";
 import {
   submitWordleScore,
   getLeaderboard,
@@ -31,6 +32,13 @@ export default function WordleGame() {
   const [gameResult, setGameResult] = useState<"won" | "lost" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [leaderboard, setLeaderboard] = useState<WordleScore[]>([]);
+  const [onlinePlayers, setOnlinePlayers] = useState(0);
+
+  const username =
+    user?.user_metadata?.username || user?.email?.split("@")[0] || "Guest";
+  const supabaseMissing =
+    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   const refreshLeaderboard = useCallback(async () => {
     const { data } = await getLeaderboard(mode);
@@ -42,7 +50,21 @@ export default function WordleGame() {
       if (!user) return;
       const username =
         user.user_metadata?.username || user.email?.split("@")[0] || "Player";
-      await submitWordleScore(user.id, username, numGuesses, mode);
+
+      const { error } = await submitWordleScore(
+        user.id,
+        username,
+        numGuesses,
+        mode
+      );
+
+      if (error) {
+        console.error("Failed to submit score:", error);
+        setMessage("Score recorded locally, but failed to sync online.");
+      } else {
+        setMessage("Score submitted to leaderboard!");
+      }
+
       refreshLeaderboard();
     },
     [user, mode, refreshLeaderboard]
@@ -88,13 +110,36 @@ export default function WordleGame() {
     return () => clearTimeout(timer);
   }, [refreshLeaderboard, startNewGame]);
 
-  // Handle mode changes separately
   useEffect(() => {
     startTransition(() => {
       startNewGame();
       refreshLeaderboard();
     });
   }, [mode, startNewGame, refreshLeaderboard]);
+
+  // Presence Tracking
+  useEffect(() => {
+    if (supabaseMissing) return;
+
+    const channel = supabase.channel("wordle-global", {
+      config: { presence: { key: username } },
+    });
+
+    channel
+      .on("presence", { event: "sync" }, () => {
+        const state = channel.presenceState();
+        setOnlinePlayers(Object.keys(state).length);
+      })
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          await channel.track({ online_at: new Date().toISOString() });
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [supabaseMissing, username]);
 
   const getLetterState = (guess: string, charIndex: number): LetterState => {
     const char = guess[charIndex];
@@ -347,9 +392,15 @@ export default function WordleGame() {
         <div className="flex items-center justify-between mb-8">
           <div>
             <h2 className="text-xl font-black text-white">Leaderboard</h2>
-            <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
-              {mode === "daily" ? "Top Daily Players" : "All-Time Top Scores"}
-            </p>
+            <div className="flex items-center gap-4">
+              <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
+                {mode === "daily" ? "Top Daily Players" : "All-Time Top Scores"}
+              </p>
+              <div className="flex items-center gap-1.5 text-[8px] font-black text-nexus-cyan uppercase tracking-widest bg-nexus-cyan/5 px-2 py-0.5 rounded-full border border-nexus-cyan/20">
+                <div className="h-1 w-1 rounded-full bg-nexus-cyan animate-pulse" />
+                {onlinePlayers} Live
+              </div>
+            </div>
           </div>
           <div className="h-8 w-8 rounded-full bg-nexus-cyan/20 flex items-center justify-center text-nexus-cyan animate-pulse">
             <svg

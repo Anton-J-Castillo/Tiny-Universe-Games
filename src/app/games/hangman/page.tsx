@@ -1,9 +1,13 @@
 import HangmanGame from "@/components/hangman/HangmanGame";
+import Navbar from "@/components/Navbar";
 
 export default function HangmanPage() {
   return (
-    <div className="container mx-auto px-4 py-8 flex flex-col items-center min-h-[calc(100vh-4rem)]">
-      <HangmanGame />
-    </div>
+    <main className="min-h-screen bg-nexus-dark">
+      <Navbar />
+      <div className="py-12 sm:py-20 lg:py-24">
+        <HangmanGame />
+      </div>
+    </main>
   );
 }

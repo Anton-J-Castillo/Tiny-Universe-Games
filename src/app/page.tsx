@@ -9,14 +9,15 @@ export default function Home() {
     tictactoe: 0,
     hangman: 0,
     wordle: 0,
+    connectfour: 0,
   });
 
   useEffect(() => {
     const channels = [
       { id: "tictactoe-global", key: "tictactoe" },
       { id: "hangman-global", key: "hangman" },
-      // Wordle global doesn't exist yet but we'll listen for it
       { id: "wordle-global", key: "wordle" },
+      { id: "connectfour-global", key: "connectfour" },
     ];
 
     const activeChannels = channels.map((c) => {
@@ -69,7 +70,6 @@ export default function Home() {
           onlineCount={presence.tictactoe}
         />
 
-        {/* Wordle Slot (Locked for now) */}
         <GameCard
           title="Wordle"
           description="Solve the daily five-letter word in six tries. Climb the leaderboard and show off your vocabulary."
@@ -77,6 +77,15 @@ export default function Home() {
           gradient="bg-linear-to-br from-green-500 to-emerald-700"
           image="/Wordle.png"
           onlineCount={presence.wordle}
+        />
+
+        <GameCard
+          title="Connect Four"
+          description="Drop your discs and be the first to connect four! Play against a challenging CPU or battle online."
+          href="/games/connectfour"
+          gradient="bg-linear-to-br from-nexus-blue to-nexus-cyan"
+          image="/ConnectFour.png"
+          onlineCount={presence.connectfour}
         />
       </div>
     </div>

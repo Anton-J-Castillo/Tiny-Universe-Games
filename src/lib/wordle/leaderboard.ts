@@ -19,19 +19,42 @@ export async function submitWordleScore(
   const points = Math.max(1, 7 - guesses);
 
   if (mode === "daily") {
-    const { error } = await supabase.from("wordle_scores").upsert(
-      {
-        user_id: userId,
-        username: username,
-        guesses: guesses,
-        points: points,
-        day_key: dayKey,
-      },
-      {
-        onConflict: "user_id,day_key",
+    interface DailyScore {
+      user_id: string;
+      username: string;
+      guesses: number;
+      day_key: string;
+      completed_at: string;
+      points?: number;
+    }
+
+    const scoreData: DailyScore = {
+      user_id: userId,
+      username: username,
+      guesses: guesses,
+      day_key: dayKey,
+      completed_at: new Date().toISOString(),
+    };
+
+    // Try to include points if the column exists
+    try {
+      const { error } = await supabase
+        .from("wordle_scores")
+        .upsert({ ...scoreData, points }, { onConflict: "user_id,day_key" });
+      if (error) {
+        // Fallback: try without points column if it failed
+        const { error: error2 } = await supabase
+          .from("wordle_scores")
+          .upsert(scoreData, { onConflict: "user_id,day_key" });
+        return { error: error2 };
       }
-    );
-    return { error };
+      return { error };
+    } catch {
+      const { error } = await supabase
+        .from("wordle_scores")
+        .upsert(scoreData, { onConflict: "user_id,day_key" });
+      return { error };
+    }
   } else {
     // Endless: Increment total points and total words guessed
     // We'll use a separate table or a special entry for endless
