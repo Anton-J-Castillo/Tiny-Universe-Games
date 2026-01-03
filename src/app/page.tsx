@@ -19,6 +19,15 @@ export default function Home() {
           description="The classic word-guessing game. Save the stick figure by guessing the hidden word before it's too late!"
           href="/games/hangman"
           gradient="bg-linear-to-br from-orange-500 to-red-600"
+          image="/HangmanIcon.png"
+        />
+
+        <GameCard
+          title="Tic-Tac-Toe"
+          description="Play the classic 3x3 grid game against a smart CPU or challenge other players online in real-time."
+          href="/games/tictactoe"
+          gradient="bg-linear-to-br from-nexus-cyan to-nexus-blue"
+          image="/TicTacToe.png"
         />
 
         {/* Placeholder for future games */}

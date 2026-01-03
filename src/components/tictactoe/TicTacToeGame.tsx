@@ -1,0 +1,537 @@
+"use client";
+
+import { useState, useCallback, useEffect } from "react";
+import { TicTacToeBoard } from "./TicTacToeBoard";
+import {
+  getCPUMove,
+  checkWinner,
+  Board,
+  Player,
+  Difficulty,
+} from "@/lib/tictactoe/cpuLogic";
+import { motion, AnimatePresence } from "framer-motion";
+import { supabase } from "@/lib/supabase";
+
+type GameMode = "CPU" | "ONLINE" | null;
+
+export default function TicTacToeGame() {
+  const [username, setUsername] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("tictactoe_username") || "";
+    }
+    return "";
+  });
+  const [isHub, setIsHub] = useState(true);
+  const [mode, setMode] = useState<GameMode>(null);
+  const [difficulty, setDifficulty] = useState<Difficulty>("Medium");
+  const [board, setBoard] = useState<Board>(Array(9).fill(null));
+  const [isXNext, setIsXNext] = useState(true);
+  const [winner, setWinner] = useState<Player | "Draw" | null>(null);
+  const [winningLine, setWinningLine] = useState<number[] | null>(null);
+  const [onlinePlayers, setOnlinePlayers] = useState(0);
+
+  // Online Match State
+  const [gameId, setGameId] = useState<string | null>(null);
+  const [mySymbol, setMySymbol] = useState<Player | null>(null);
+  const [opponentName, setOpponentName] = useState<string>("");
+  const [isSearching, setIsSearching] = useState(false);
+  const [supabaseMissing] = useState(() => {
+    return (
+      !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+      !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    );
+  });
+
+  // --- Functions (Declared early to avoid hoisting issues) ---
+
+  const applyMove = useCallback((index: number, player: Player) => {
+    setBoard((prev) => {
+      const next = [...prev];
+      next[index] = player;
+
+      // Calculate winner immediately to avoid cascading renders in useEffect
+      const result = checkWinner(next);
+      if (result) {
+        setWinner(result);
+        if (result !== "Draw") {
+          const WINNING_COMBINATIONS = [
+            [0, 1, 2],
+            [3, 4, 5],
+            [6, 7, 8],
+            [0, 3, 6],
+            [1, 4, 7],
+            [2, 5, 8],
+            [0, 4, 8],
+            [2, 4, 6],
+          ];
+          const line = WINNING_COMBINATIONS.find(
+            ([a, b, c]) => next[a] && next[a] === next[b] && next[a] === next[c]
+          );
+          if (line) setWinningLine(line);
+        }
+      }
+
+      return next;
+    });
+    setIsXNext(player === "O");
+  }, []);
+
+  const resetGameLocally = useCallback(() => {
+    setBoard(Array(9).fill(null));
+    setIsXNext(true);
+    setWinner(null);
+    setWinningLine(null);
+  }, []);
+
+  const resetGame = useCallback(() => {
+    resetGameLocally();
+    if (gameId && mode === "ONLINE" && !supabaseMissing) {
+      supabase
+        .channel(gameId)
+        .send({ type: "broadcast", event: "reset", payload: {} });
+    }
+  }, [gameId, mode, resetGameLocally, supabaseMissing]);
+
+  const handleSquareClick = useCallback(
+    (index: number) => {
+      if (board[index] || winner || isSearching) return;
+
+      // Turn control logic
+      const currentPlayer = isXNext ? "X" : "O";
+
+      if (mode === "CPU") {
+        if (!isXNext) return; // User is always X in CPU mode
+      } else if (mode === "ONLINE") {
+        if (currentPlayer !== mySymbol) return;
+
+        // Broadcast move
+        if (gameId && !supabaseMissing) {
+          supabase.channel(gameId).send({
+            type: "broadcast",
+            event: "move",
+            payload: { index, player: mySymbol },
+          });
+        }
+      }
+
+      applyMove(index, currentPlayer);
+    },
+    [
+      board,
+      winner,
+      isSearching,
+      isXNext,
+      mode,
+      mySymbol,
+      gameId,
+      supabaseMissing,
+      applyMove,
+    ]
+  );
+
+  // --- Effects ---
+
+  // Player Counter & Presence
+  useEffect(() => {
+    if (supabaseMissing) return;
+
+    const channel = supabase.channel("tictactoe-global", {
+      config: { presence: { key: username || "anonymous" } },
+    });
+
+    channel
+      .on("presence", { event: "sync" }, () => {
+        const state = channel.presenceState();
+        setOnlinePlayers(Object.keys(state).length);
+      })
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          await channel.track({ online_at: new Date().toISOString() });
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [supabaseMissing, username]);
+
+  // Matchmaking logic
+  useEffect(() => {
+    if (mode !== "ONLINE" || isHub || supabaseMissing || !!gameId) return;
+
+    const matchmakingChannel = supabase.channel("matchmaking");
+
+    matchmakingChannel
+      .on("broadcast", { event: "match" }, ({ payload }) => {
+        if (payload.opponent === username && !gameId) {
+          setGameId(payload.gameId);
+          setMySymbol("O");
+          setOpponentName(payload.inviter);
+          setIsSearching(false);
+        }
+      })
+      .on("broadcast", { event: "search" }, ({ payload }) => {
+        if (payload.username !== username && !gameId) {
+          const newGameId = payload.channelId;
+          setGameId(newGameId);
+          setMySymbol("X");
+          setOpponentName(payload.username);
+          setIsSearching(false);
+
+          matchmakingChannel.send({
+            type: "broadcast",
+            event: "match",
+            payload: {
+              gameId: newGameId,
+              opponent: payload.username,
+              inviter: username,
+            },
+          });
+        }
+      })
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          const channelId = `game-${Math.random().toString(36).substr(2, 9)}`;
+          matchmakingChannel.send({
+            type: "broadcast",
+            event: "search",
+            payload: { username, channelId },
+          });
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(matchmakingChannel);
+    };
+  }, [mode, isHub, supabaseMissing, gameId, username]);
+
+  // Moves listener
+  useEffect(() => {
+    if (!gameId || supabaseMissing) return;
+
+    const gameChannel = supabase
+      .channel(gameId)
+      .on("broadcast", { event: "move" }, ({ payload }) => {
+        if (payload.player !== mySymbol) {
+          applyMove(payload.index, payload.player);
+        }
+      })
+      .on("broadcast", { event: "reset" }, () => {
+        resetGameLocally();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(gameChannel);
+    };
+  }, [gameId, supabaseMissing, mySymbol, applyMove, resetGameLocally]);
+
+  // CPU Move logic
+  useEffect(() => {
+    if (mode === "CPU" && !isXNext && !winner && !isHub) {
+      const timer = setTimeout(() => {
+        const bestMove = getCPUMove(board, "O", difficulty);
+        if (bestMove !== -1) {
+          // Note: We call applyMove directly to avoid handleSquareClick's turn enforcement
+          applyMove(bestMove, "O");
+        }
+      }, 600);
+      return () => clearTimeout(timer);
+    }
+  }, [board, isXNext, winner, mode, isHub, applyMove, difficulty]);
+
+  const handleStartGame = (selectedMode: GameMode) => {
+    if (!username.trim()) return;
+    localStorage.setItem("tictactoe_username", username);
+    setMode(selectedMode);
+    setIsHub(false);
+    if (selectedMode === "ONLINE") {
+      setIsSearching(true);
+    }
+    resetGameLocally();
+  };
+
+  if (isHub) {
+    return (
+      <div className="flex flex-col items-center gap-8 w-full max-w-md mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500">
+        <div className="text-center">
+          <h1 className="text-4xl font-black bg-linear-to-r from-nexus-cyan to-nexus-violet bg-clip-text text-transparent mb-2">
+            Tic-Tac-Toe
+          </h1>
+          <p className="text-gray-400">Enter your name to start playing</p>
+        </div>
+
+        <div className="w-full space-y-4 bg-nexus-dark/50 p-8 rounded-3xl border border-white/5 shadow-2xl">
+          <div>
+            <label className="block text-sm font-medium text-gray-400 mb-2 ml-1">
+              Username
+            </label>
+            <input
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value.slice(0, 15))}
+              placeholder="Your Name..."
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-nexus-cyan/50 transition-all"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-400 mb-2 ml-1">
+              CPU Difficulty
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {(["Easy", "Medium", "Hard"] as Difficulty[]).map((d) => (
+                <button
+                  key={d}
+                  onClick={() => setDifficulty(d)}
+                  className={`py-2 px-3 rounded-xl border text-sm font-bold transition-all ${
+                    difficulty === d
+                      ? "bg-nexus-cyan/20 border-nexus-cyan text-nexus-cyan shadow-[0_0_10px_rgba(6,182,212,0.3)]"
+                      : "bg-white/5 border-white/10 text-gray-500 hover:text-gray-300 hover:bg-white/10"
+                  }`}
+                >
+                  {d}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 pt-4">
+            <button
+              onClick={() => handleStartGame("CPU")}
+              disabled={!username.trim()}
+              className="group relative flex flex-col items-center gap-3 p-6 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/10 transition-all disabled:opacity-50"
+            >
+              <div className="h-12 w-12 rounded-full bg-nexus-violet/20 flex items-center justify-center text-nexus-violet group-hover:scale-110 transition-transform">
+                <svg
+                  className="w-6 h-6"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+                  />
+                </svg>
+              </div>
+              <span className="font-bold text-sm">VS CPU</span>
+            </button>
+
+            <button
+              onClick={() => handleStartGame("ONLINE")}
+              disabled={!username.trim()}
+              className="group relative flex flex-col items-center gap-3 p-6 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/10 transition-all disabled:opacity-50"
+            >
+              <div className="h-12 w-12 rounded-full bg-nexus-cyan/20 flex items-center justify-center text-nexus-cyan group-hover:scale-110 transition-transform">
+                <svg
+                  className="w-6 h-6"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"
+                  />
+                </svg>
+              </div>
+              <span className="font-bold text-sm">Online Match</span>
+              <div className="absolute top-2 right-2 flex items-center gap-1">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+                </span>
+                <span className="text-[10px] text-green-500 font-bold">
+                  {onlinePlayers}
+                </span>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-8 items-center max-w-4xl mx-auto w-full">
+      <div className="w-full flex justify-between items-center">
+        <button
+          onClick={() => {
+            setIsHub(true);
+            setGameId(null);
+            setMode(null);
+          }}
+          className="flex items-center text-nexus-blue hover:text-nexus-cyan transition-colors"
+        >
+          <svg
+            className="w-5 h-5 mr-2"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M10 19l-7-7m0 0l7-7m-7 7h18"
+            />
+          </svg>
+          Back to Lobby
+        </button>
+        <div className="px-4 py-1 rounded-full bg-white/5 border border-white/10 text-xs font-bold text-gray-400">
+          Mode: <span className="text-nexus-cyan">{mode}</span>
+        </div>
+      </div>
+
+      <div className="bg-nexus-dark/50 p-6 sm:p-12 rounded-3xl border border-white/5 flex flex-col items-center gap-8 w-full shadow-2xl relative overflow-hidden">
+        <AnimatePresence>
+          {supabaseMissing && mode === "ONLINE" && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/90 backdrop-blur-md p-8 text-center"
+            >
+              <div className="h-20 w-20 rounded-full bg-red-500/20 flex items-center justify-center text-red-500 mb-6">
+                <svg
+                  className="w-10 h-10"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                  />
+                </svg>
+              </div>
+              <h2 className="text-2xl font-bold text-white mb-2">
+                Supabase Keys Required
+              </h2>
+              <p className="text-gray-400 mb-8 max-w-sm">
+                To enable online play, please set up a Supabase project and add
+                your keys to the{" "}
+                <code className="text-nexus-cyan">.env.local</code> file.
+              </p>
+              <button
+                onClick={() => setIsHub(true)}
+                className="px-6 py-2 bg-white/10 text-white rounded-lg hover:bg-white/20 transition-colors"
+              >
+                Back to Hub
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {winner && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/80 backdrop-blur-md p-6 text-center"
+            >
+              <h2 className="text-4xl sm:text-6xl font-black mb-6">
+                {winner === "Draw" ? (
+                  <span className="text-gray-400">IT&apos;S A DRAW!</span>
+                ) : (
+                  <span
+                    className={
+                      winner === "X" ? "text-nexus-cyan" : "text-nexus-violet"
+                    }
+                  >
+                    {winner === "X"
+                      ? mode === "ONLINE"
+                        ? mySymbol === "X"
+                          ? username
+                          : opponentName
+                        : username
+                      : mode === "ONLINE"
+                      ? mySymbol === "O"
+                        ? username
+                        : opponentName
+                      : "COMPUTER"}{" "}
+                    WON!
+                  </span>
+                )}
+              </h2>
+              <button
+                onClick={resetGame}
+                className="px-8 py-3 bg-white text-black font-bold rounded-xl hover:scale-105 transition-transform"
+              >
+                Play Again
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <div className="flex items-center gap-12 mb-4">
+          <div
+            className={`flex flex-col items-center gap-2 transition-opacity ${
+              isXNext && !winner ? "opacity-100" : "opacity-30"
+            }`}
+          >
+            <div className="h-12 w-12 rounded-xl bg-nexus-cyan/20 border border-nexus-cyan/50 flex items-center justify-center font-black text-nexus-cyan text-xl">
+              X
+            </div>
+            <span className="text-xs font-bold">
+              {mode === "ONLINE"
+                ? mySymbol === "X"
+                  ? username
+                  : opponentName
+                : username}
+            </span>
+          </div>
+          <div className="text-2xl font-black text-white/10">VS</div>
+          <div
+            className={`flex flex-col items-center gap-2 transition-opacity ${
+              !isXNext && !winner ? "opacity-100" : "opacity-30"
+            }`}
+          >
+            <div className="h-12 w-12 rounded-xl bg-nexus-violet/20 border border-nexus-violet/50 flex items-center justify-center font-black text-nexus-violet text-xl">
+              O
+            </div>
+            <span className="text-xs font-bold">
+              {mode === "CPU"
+                ? "CPU"
+                : mode === "ONLINE"
+                ? mySymbol === "O"
+                  ? username
+                  : opponentName
+                : "Opponent"}
+            </span>
+          </div>
+        </div>
+
+        {isSearching ? (
+          <div className="h-[400px] flex flex-col items-center justify-center text-center gap-4">
+            <div className="h-16 w-16 border-4 border-nexus-cyan border-t-transparent rounded-full animate-spin" />
+            <h3 className="text-xl font-bold">Matching Players...</h3>
+            <p className="text-gray-500 text-sm max-w-xs">
+              Waiting for an opponent to join. You&apos;ll move as{" "}
+              <span className="text-nexus-cyan">X</span>.
+            </p>
+          </div>
+        ) : (
+          <TicTacToeBoard
+            board={board}
+            onSquareClick={handleSquareClick}
+            winningLine={winningLine}
+            disabled={
+              winner !== null ||
+              (mode === "CPU" && !isXNext) ||
+              (mode === "ONLINE" && (isXNext ? "X" : "O") !== mySymbol)
+            }
+          />
+        )}
+      </div>
+    </div>
+  );
+}

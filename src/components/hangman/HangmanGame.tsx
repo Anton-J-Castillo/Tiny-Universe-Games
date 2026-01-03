@@ -210,31 +210,38 @@ export default function HangmanGame() {
           </svg>
           Back to Hub
         </Link>
-        <div className="text-xl font-bold">
-          {isWinner && (
-            <span className="text-green-500 animate-bounce">You Won!</span>
-          )}
-          {isLoser && (
-            <span className="text-red-500 animate-pulse">Game Over</span>
-          )}
-          {!isWinner && !isLoser && (
-            <span className="text-gray-400">
-              Guess the word
-              <span className="block text-sm text-nexus-cyan mt-1">
-                {6 - incorrectLetters.length} / 6 Guesses Left
-              </span>
-            </span>
-          )}
-        </div>
-        <button
-          onClick={resetGame}
-          className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-lg text-sm transition-colors"
-        >
-          New Game
-        </button>
       </div>
 
       <div className="bg-nexus-dark/50 p-4 sm:p-8 rounded-3xl border border-white/5 flex flex-col items-center gap-8 w-full shadow-2xl relative overflow-hidden">
+        {/* Result Popup Overlay */}
+        {(isWinner || isLoser) && (
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/80 backdrop-blur-md p-6 text-center animate-in fade-in duration-300">
+            <h2
+              className={`text-4xl sm:text-6xl font-black mb-4 ${
+                isWinner ? "text-green-500" : "text-red-500"
+              }`}
+            >
+              {isWinner ? "VICTORY!" : "GAME OVER"}
+            </h2>
+
+            {isLoser && (
+              <div className="mb-8">
+                <p className="text-gray-400 mb-2">The word was:</p>
+                <p className="text-2xl sm:text-3xl font-mono font-bold text-white uppercase tracking-wider">
+                  {currentWord.word}
+                </p>
+              </div>
+            )}
+
+            <button
+              onClick={resetGame}
+              className="px-8 py-3 bg-white text-black font-bold rounded-lg hover:scale-105 transition-transform"
+            >
+              Play Again
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-wrap gap-2 w-full justify-between sm:absolute sm:top-4 sm:left-6 sm:w-auto sm:justify-start z-10">
           <div className="text-nexus-cyan text-xs sm:text-sm font-semibold tracking-wider uppercase border border-nexus-cyan/30 px-2 py-1 sm:px-3 sm:py-1 rounded-full bg-nexus-cyan/10">
             {currentWord.category}
@@ -242,6 +249,21 @@ export default function HangmanGame() {
           <div className="text-nexus-cyan text-xs sm:text-sm font-semibold tracking-wider uppercase border border-nexus-cyan/30 px-2 py-1 sm:px-3 sm:py-1 rounded-full bg-nexus-cyan/10">
             {currentWord.word.replace(/ /g, "").length} Letters
           </div>
+        </div>
+
+        {/* Visual Guesses Counter (Absolute top-right on desktop, normal flow/hidden on mobile if needed, but let's keep it visible) */}
+        {/* Actually, let's put it top-right absolutely positioned to match the badges on left */}
+        <div className="flex gap-1 sm:absolute sm:top-4 sm:right-6 z-10 mt-2 sm:mt-0 self-end sm:self-auto">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <span
+              key={i}
+              className={`text-2xl font-bold font-mono ${
+                i < incorrectLetters.length ? "text-red-500" : "text-white/20"
+              }`}
+            >
+              X
+            </span>
+          ))}
         </div>
 
         <div className="scale-75 sm:scale-100 origin-top transform-gpu mt-4 sm:mt-0">
