@@ -29,7 +29,6 @@ export default function RootLayout({
           attribute="class"
           defaultTheme="dark"
           enableSystem={false}
-          align="end"
           disableTransitionOnChange
         >
           <Navbar />
