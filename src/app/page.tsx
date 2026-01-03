@@ -1,13 +1,50 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import GameCard from "@/components/GameCard";
+import { supabase } from "@/lib/supabase";
 
 export default function Home() {
+  const [presence, setPresence] = useState({
+    tictactoe: 0,
+    hangman: 0,
+    wordle: 0,
+  });
+
+  useEffect(() => {
+    const channels = [
+      { id: "tictactoe-global", key: "tictactoe" },
+      { id: "hangman-global", key: "hangman" },
+      // Wordle global doesn't exist yet but we'll listen for it
+      { id: "wordle-global", key: "wordle" },
+    ];
+
+    const activeChannels = channels.map((c) => {
+      const channel = supabase.channel(c.id);
+      channel
+        .on("presence", { event: "sync" }, () => {
+          const state = channel.presenceState();
+          setPresence((prev) => ({
+            ...prev,
+            [c.key]: Object.keys(state).length,
+          }));
+        })
+        .subscribe();
+      return channel;
+    });
+
+    return () => {
+      activeChannels.forEach((channel) => supabase.removeChannel(channel));
+    };
+  }, []);
+
   return (
     <div className="container mx-auto px-4 py-12 sm:px-6 lg:px-8">
       <div className="mb-16 text-center">
         <h1 className="mb-4 bg-linear-to-r from-nexus-cyan via-nexus-blue to-nexus-violet bg-clip-text text-5xl font-extrabold text-transparent sm:text-6xl md:text-7xl animate-pulse-slow">
-          Welcome to GameNexus
+          Welcome to Tiny Universe Games
         </h1>
-        <p className="mx-auto max-w-2xl text-lg text-gray-400 sm:text-x">
+        <p className="mx-auto max-w-2xl text-lg text-gray-400 sm:text-xl">
           Your portal to immersive web-based gaming experiences. Dive in and
           start playing instantly.
         </p>
@@ -20,6 +57,7 @@ export default function Home() {
           href="/games/hangman"
           gradient="bg-linear-to-br from-orange-500 to-red-600"
           image="/HangmanIcon.png"
+          onlineCount={presence.hangman}
         />
 
         <GameCard
@@ -28,28 +66,18 @@ export default function Home() {
           href="/games/tictactoe"
           gradient="bg-linear-to-br from-nexus-cyan to-nexus-blue"
           image="/TicTacToe.png"
+          onlineCount={presence.tictactoe}
         />
 
-        {/* Placeholder for future games */}
-        <div className="relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-white/10 bg-white/5 p-6 text-center text-gray-500 transition-colors hover:border-white/20 hover:bg-white/10">
-          <div className="mb-4 rounded-full bg-white/5 p-4">
-            <svg
-              className="h-8 w-8"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-              />
-            </svg>
-          </div>
-          <h3 className="text-xl font-bold">More Coming Soon</h3>
-          <p className="text-sm">Stay tuned for updates!</p>
-        </div>
+        {/* Wordle Slot (Locked for now) */}
+        <GameCard
+          title="Wordle"
+          description="Solve the daily five-letter word in six tries. Climb the leaderboard and show off your vocabulary."
+          href="/games/wordle"
+          gradient="bg-linear-to-br from-green-500 to-emerald-700"
+          image="/Wordle.png"
+          onlineCount={presence.wordle}
+        />
       </div>
     </div>
   );

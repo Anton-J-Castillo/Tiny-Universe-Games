@@ -15,6 +15,7 @@ interface GameCardProps {
   href: string;
   gradient: string;
   image?: string;
+  onlineCount?: number;
 }
 
 export default function GameCard({
@@ -23,10 +24,21 @@ export default function GameCard({
   href,
   gradient,
   image,
+  onlineCount,
 }: GameCardProps) {
   return (
     <Link href={href} className="group block h-full">
       <Card className="relative h-full overflow-hidden border-border/50 bg-card/50 backdrop-blur-sm transition-all duration-300 hover:border-primary/50 hover:bg-card hover:shadow-2xl hover:shadow-primary/20 hover:-translate-y-1 flex flex-col">
+        {/* Live Indicator */}
+        {typeof onlineCount === "number" && (
+          <div className="absolute top-4 right-4 z-10 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-black text-white backdrop-blur-md border border-white/10">
+            <span className="relative flex h-1.5 w-1.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75"></span>
+              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-green-500"></span>
+            </span>
+            {onlineCount} ONLINE
+          </div>
+        )}
         {/* Decorative Gradient Background */}
         <div
           className={`absolute inset-0 opacity-0 transition-opacity duration-500 group-hover:opacity-10 ${gradient}`}

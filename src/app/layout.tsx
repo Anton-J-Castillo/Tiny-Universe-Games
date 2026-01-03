@@ -14,6 +14,7 @@ export const metadata: Metadata = {
 };
 
 import { ThemeProvider } from "@/components/theme-provider";
+import { AuthProvider } from "@/components/auth/AuthContext";
 
 export default function RootLayout({
   children,
@@ -25,15 +26,17 @@ export default function RootLayout({
       <body
         className={`${inter.className} min-h-screen bg-background antialiased selection:bg-nexus-cyan/30 text-foreground`}
       >
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="dark"
-          enableSystem={false}
-          disableTransitionOnChange
-        >
-          <Navbar />
-          <main className="pt-16 min-h-screen">{children}</main>
-        </ThemeProvider>
+        <AuthProvider>
+          <ThemeProvider
+            attribute="class"
+            defaultTheme="dark"
+            enableSystem={false}
+            disableTransitionOnChange
+          >
+            <Navbar />
+            <main className="pt-16 min-h-screen">{children}</main>
+          </ThemeProvider>
+        </AuthProvider>
       </body>
     </html>
   );

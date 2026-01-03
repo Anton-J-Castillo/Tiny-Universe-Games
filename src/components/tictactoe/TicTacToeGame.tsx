@@ -10,17 +10,16 @@ import {
   Difficulty,
 } from "@/lib/tictactoe/cpuLogic";
 import { motion, AnimatePresence } from "framer-motion";
+import { useAuth } from "@/components/auth/AuthContext";
 import { supabase } from "@/lib/supabase";
 
 type GameMode = "CPU" | "ONLINE" | null;
 
 export default function TicTacToeGame() {
-  const [username, setUsername] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("tictactoe_username") || "";
-    }
-    return "";
-  });
+  const { user } = useAuth();
+  const username =
+    user?.user_metadata?.username || user?.email?.split("@")[0] || "Guest";
+
   const [isHub, setIsHub] = useState(true);
   const [mode, setMode] = useState<GameMode>(null);
   const [difficulty, setDifficulty] = useState<Difficulty>("Medium");
@@ -261,18 +260,19 @@ export default function TicTacToeGame() {
           <p className="text-gray-400">Enter your name to start playing</p>
         </div>
 
-        <div className="w-full space-y-4 bg-nexus-dark/50 p-8 rounded-3xl border border-white/5 shadow-2xl">
-          <div>
-            <label className="block text-sm font-medium text-gray-400 mb-2 ml-1">
-              Username
-            </label>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value.slice(0, 15))}
-              placeholder="Your Name..."
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-nexus-cyan/50 transition-all"
-            />
+        <div className="w-full space-y-6 bg-nexus-dark/50 p-8 rounded-3xl border border-white/5 shadow-2xl">
+          <div className="flex items-center gap-4 p-4 rounded-2xl bg-white/5 border border-white/10">
+            <div className="h-10 w-10 rounded-full bg-nexus-cyan/20 flex items-center justify-center text-nexus-cyan font-bold">
+              {username[0]?.toUpperCase()}
+            </div>
+            <div>
+              <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">
+                Playing as
+              </p>
+              <p className="text-lg font-bold text-white leading-none">
+                {username}
+              </p>
+            </div>
           </div>
 
           <div>
@@ -296,11 +296,10 @@ export default function TicTacToeGame() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 pt-4">
+          <div className="grid grid-cols-2 gap-4 pt-2">
             <button
               onClick={() => handleStartGame("CPU")}
-              disabled={!username.trim()}
-              className="group relative flex flex-col items-center gap-3 p-6 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/10 transition-all disabled:opacity-50"
+              className="group relative flex flex-col items-center gap-3 p-6 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/10 transition-all"
             >
               <div className="h-12 w-12 rounded-full bg-nexus-violet/20 flex items-center justify-center text-nexus-violet group-hover:scale-110 transition-transform">
                 <svg
@@ -322,34 +321,67 @@ export default function TicTacToeGame() {
 
             <button
               onClick={() => handleStartGame("ONLINE")}
-              disabled={!username.trim()}
-              className="group relative flex flex-col items-center gap-3 p-6 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/10 transition-all disabled:opacity-50"
+              disabled={!user}
+              className={`group relative flex flex-col items-center gap-3 p-6 rounded-2xl border transition-all ${
+                user
+                  ? "bg-white/5 border-white/10 hover:bg-white/10"
+                  : "bg-black/40 border-dashed border-white/5 opacity-50 cursor-not-allowed"
+              }`}
             >
-              <div className="h-12 w-12 rounded-full bg-nexus-cyan/20 flex items-center justify-center text-nexus-cyan group-hover:scale-110 transition-transform">
-                <svg
-                  className="w-6 h-6"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"
-                  />
-                </svg>
+              <div
+                className={`h-12 w-12 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform ${
+                  user
+                    ? "bg-nexus-cyan/20 text-nexus-cyan"
+                    : "bg-gray-500/10 text-gray-500"
+                }`}
+              >
+                {user ? (
+                  <svg
+                    className="w-6 h-6"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"
+                    />
+                  </svg>
+                ) : (
+                  <svg
+                    className="w-6 h-6"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                    />
+                  </svg>
+                )}
               </div>
               <span className="font-bold text-sm">Online Match</span>
-              <div className="absolute top-2 right-2 flex items-center gap-1">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+              {!user && (
+                <span className="absolute -bottom-10 left-0 right-0 text-[10px] text-nexus-cyan font-bold tracking-tight text-center">
+                  LOGIN TO PLAY ONLINE
                 </span>
-                <span className="text-[10px] text-green-500 font-bold">
-                  {onlinePlayers}
-                </span>
-              </div>
+              )}
+              {user && (
+                <div className="absolute top-2 right-2 flex items-center gap-1">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+                  </span>
+                  <span className="text-[10px] text-green-500 font-bold">
+                    {onlinePlayers}
+                  </span>
+                </div>
+              )}
             </button>
           </div>
         </div>
