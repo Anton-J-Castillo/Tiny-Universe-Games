@@ -17,7 +17,7 @@ export default function Navbar() {
               className="object-cover"
             />
           </div>
-          <span className="bg-linear-to-r from-nexus-cyan to-nexus-violet bg-clip-text text-xl font-bold text-transparent">
+          <span className="bg-linear-to-r from-accent to-primary bg-clip-text text-xl font-bold text-transparent">
             GameNexus
           </span>
         </Link>

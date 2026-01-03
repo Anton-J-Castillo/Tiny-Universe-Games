@@ -51,7 +51,7 @@ export function Keyboard({
             className={`
               aspect-square text-xl font-bold uppercase rounded-md border-2 
               transition-all duration-200
-              ${isActive ? "bg-nexus-blue border-nexus-blue text-white" : ""}
+              ${isActive ? "bg-green-500 border-green-500 text-white" : ""}
               ${
                 isInactive
                   ? "opacity-30 cursor-not-allowed border-gray-500"

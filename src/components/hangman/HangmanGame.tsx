@@ -7,39 +7,156 @@ import { Keyboard } from "./Keyboard";
 import Link from "next/link";
 // import { ArrowLeft } from "lucide-react";
 
-const WORDS = [
-  "react",
-  "nextjs",
-  "typescript",
-  "gamenexus",
-  "developer",
-  "interface",
-  "component",
-  "variable",
-  "constant",
-  "function",
-  "frontend",
-  "backend",
-  "fullstack",
-  "programming",
-  "software",
+type WordItem = {
+  word: string;
+  category: string;
+};
+
+const WORDS: WordItem[] = [
+  // Roblox Games
+  { word: "adopt me", category: "Roblox Game" },
+  { word: "brookhaven", category: "Roblox Game" },
+  { word: "bloxburg", category: "Roblox Game" },
+  { word: "jailbreak", category: "Roblox Game" },
+  { word: "murder mystery", category: "Roblox Game" },
+  { word: "royale high", category: "Roblox Game" },
+  { word: "piggy", category: "Roblox Game" },
+  { word: "meepcity", category: "Roblox Game" },
+  { word: "bedwars", category: "Roblox Game" },
+  { word: "pet simulator", category: "Roblox Game" },
+
+  // Video Games
+  { word: "minecraft", category: "Video Game" },
+  { word: "fortnite", category: "Video Game" },
+  { word: "grand theft auto", category: "Video Game" },
+  { word: "call of duty", category: "Video Game" },
+  { word: "super mario", category: "Video Game" },
+  { word: "zelda", category: "Video Game" },
+  { word: "among us", category: "Video Game" },
+  { word: "league of legends", category: "Video Game" },
+  { word: "valorant", category: "Video Game" },
+  { word: "overwatch", category: "Video Game" },
+
+  // Sports
+  { word: "basketball", category: "Sport" },
+  { word: "soccer", category: "Sport" },
+  { word: "football", category: "Sport" },
+  { word: "baseball", category: "Sport" },
+  { word: "tennis", category: "Sport" },
+  { word: "volleyball", category: "Sport" },
+  { word: "hockey", category: "Sport" },
+  { word: "cricket", category: "Sport" },
+  { word: "rugby", category: "Sport" },
+  { word: "golf", category: "Sport" },
+
+  // Complex Words (Renamed)
+  { word: "extraordinary", category: "Complex Word" },
+  { word: "phenomenon", category: "Complex Word" },
+  { word: "revolutionary", category: "Complex Word" },
+  { word: "misunderstanding", category: "Complex Word" },
+  { word: "communication", category: "Complex Word" },
+  { word: "unbelievable", category: "Complex Word" },
+  { word: "architecture", category: "Complex Word" },
+  { word: "transportation", category: "Complex Word" },
+  { word: "intelligence", category: "Complex Word" },
+  { word: "development", category: "Complex Word" },
+
+  // Fruits
+  { word: "pomegranate", category: "Fruit" },
+  { word: "dragonfruit", category: "Fruit" },
+  { word: "strawberry", category: "Fruit" },
+  { word: "watermelon", category: "Fruit" },
+  { word: "pineapple", category: "Fruit" },
+  { word: "blueberry", category: "Fruit" },
+  { word: "raspberry", category: "Fruit" },
+  { word: "avocado", category: "Fruit" },
+  { word: "coconut", category: "Fruit" },
+  { word: "mango", category: "Fruit" },
+
+  // Dishes
+  { word: "spaghetti carbonara", category: "Dish" },
+  { word: "beef wellington", category: "Dish" },
+  { word: "sushi roll", category: "Dish" },
+  { word: "fish and chips", category: "Dish" },
+  { word: "chicken curry", category: "Dish" },
+  { word: "hamburger", category: "Dish" },
+  { word: "pizza margherita", category: "Dish" },
+  { word: "lasagna", category: "Dish" },
+  { word: "caesar salad", category: "Dish" },
+  { word: "tacos", category: "Dish" },
+
+  // Board Games
+  { word: "monopoly", category: "Board Game" },
+  { word: "scrabble", category: "Board Game" },
+  { word: "catan", category: "Board Game" },
+  { word: "chess", category: "Board Game" },
+  { word: "checkers", category: "Board Game" },
+  { word: "battleship", category: "Board Game" },
+  { word: "clue", category: "Board Game" },
+  { word: "risk", category: "Board Game" },
+  { word: "ticket to ride", category: "Board Game" },
+  { word: "candy land", category: "Board Game" },
+
+  // NBA Teams
+  { word: "lakers", category: "NBA Team" },
+  { word: "warriors", category: "NBA Team" },
+  { word: "bulls", category: "NBA Team" },
+  { word: "celtics", category: "NBA Team" },
+  { word: "heat", category: "NBA Team" },
+  { word: "knicks", category: "NBA Team" },
+  { word: "nets", category: "NBA Team" },
+  { word: "bucks", category: "NBA Team" },
+  { word: "suns", category: "NBA Team" },
+  { word: "jazz", category: "NBA Team" },
+
+  // Car Brands
+  { word: "lamborghini", category: "Car Brand" },
+  { word: "ferrari", category: "Car Brand" },
+  { word: "porsche", category: "Car Brand" },
+  { word: "mercedes benz", category: "Car Brand" },
+  { word: "bmw", category: "Car Brand" },
+  { word: "audi", category: "Car Brand" },
+  { word: "toyota", category: "Car Brand" },
+  { word: "honda", category: "Car Brand" },
+  { word: "ford", category: "Car Brand" },
+  { word: "chevrolet", category: "Car Brand" },
+
+  // Companies
+  { word: "microsoft", category: "Company" },
+  { word: "google", category: "Company" },
+  { word: "apple", category: "Company" },
+  { word: "amazon", category: "Company" },
+  { word: "facebook", category: "Company" },
+  { word: "netflix", category: "Company" },
+  { word: "disney", category: "Company" },
+  { word: "tesla", category: "Company" },
+  { word: "cocacola", category: "Company" },
+  { word: "nike", category: "Company" },
+
+  // Long Words (Super Long)
+  { word: "pneumoultramicroscopicosilicovolcaniosis", category: "Long Word" },
+  { word: "supercalifragilisticexpialidocious", category: "Long Word" },
+  { word: "antidisestablishmentarianism", category: "Long Word" },
+  { word: "hippopotomonstrosesquippedaliophobia", category: "Long Word" },
+  { word: "floccinaucinihilipilification", category: "Long Word" },
+  { word: "incomprehensibilities", category: "Long Word" },
 ];
 
 export default function HangmanGame() {
-  const [wordToGuess, setWordToGuess] = useState(() => {
+  const [currentWord, setCurrentWord] = useState<WordItem>(() => {
     return WORDS[Math.floor(Math.random() * WORDS.length)];
   });
 
   const [guessedLetters, setGuessedLetters] = useState<string[]>([]);
 
   const incorrectLetters = guessedLetters.filter(
-    (letter) => !wordToGuess.includes(letter)
+    (letter) => !currentWord.word.includes(letter)
   );
 
   const isLoser = incorrectLetters.length >= 6;
-  const isWinner = wordToGuess
+  const isWinner = currentWord.word
     .split("")
-    .every((letter) => guessedLetters.includes(letter));
+    .every((letter) => letter === " " || guessedLetters.includes(letter));
 
   const addGuessedLetter = useCallback(
     (letter: string) => {
@@ -64,11 +181,11 @@ export default function HangmanGame() {
     return () => {
       document.removeEventListener("keypress", handler);
     };
-  }, [guessedLetters, addGuessedLetter]); // Added dependencies to be safe, though strict mode might fire twice
+  }, [guessedLetters, addGuessedLetter]);
 
   const resetGame = () => {
     setGuessedLetters([]);
-    setWordToGuess(WORDS[Math.floor(Math.random() * WORDS.length)]);
+    setCurrentWord(WORDS[Math.floor(Math.random() * WORDS.length)]);
   };
 
   return (
@@ -101,7 +218,12 @@ export default function HangmanGame() {
             <span className="text-red-500 animate-pulse">Game Over</span>
           )}
           {!isWinner && !isLoser && (
-            <span className="text-gray-400">Guess the word</span>
+            <span className="text-gray-400">
+              Guess the word
+              <span className="block text-sm text-nexus-cyan mt-1">
+                {6 - incorrectLetters.length} / 6 Guesses Left
+              </span>
+            </span>
           )}
         </div>
         <button
@@ -112,11 +234,20 @@ export default function HangmanGame() {
         </button>
       </div>
 
-      <div className="bg-nexus-dark/50 p-8 rounded-3xl border border-white/5 flex flex-col items-center gap-8 w-full shadow-2xl">
+      <div className="bg-nexus-dark/50 p-8 rounded-3xl border border-white/5 flex flex-col items-center gap-8 w-full shadow-2xl relative">
+        <div className="absolute top-4 left-6 flex flex-wrap gap-2">
+          <div className="text-nexus-cyan text-sm font-semibold tracking-wider uppercase border border-nexus-cyan/30 px-3 py-1 rounded-full bg-nexus-cyan/10">
+            {currentWord.category}
+          </div>
+          <div className="text-nexus-cyan text-sm font-semibold tracking-wider uppercase border border-nexus-cyan/30 px-3 py-1 rounded-full bg-nexus-cyan/10">
+            {currentWord.word.replace(/ /g, "").length} Letters
+          </div>
+        </div>
+
         <HangmanDrawing numberOfGuesses={incorrectLetters.length} />
         <WordDisplay
           reveal={isLoser}
-          wordToGuess={wordToGuess}
+          wordToGuess={currentWord.word}
           guessedLetters={guessedLetters}
         />
       </div>
@@ -125,7 +256,7 @@ export default function HangmanGame() {
         <Keyboard
           disabled={isWinner || isLoser}
           activeLetters={guessedLetters.filter((letter) =>
-            wordToGuess.includes(letter)
+            currentWord.word.includes(letter)
           )}
           inactiveLetters={incorrectLetters}
           addGuessedLetter={addGuessedLetter}

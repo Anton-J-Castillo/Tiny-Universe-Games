@@ -6,11 +6,8 @@ import Navbar from "@/components/Navbar";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "GameNexus",
+  title: "Tiny Universe Games",
   description: "The ultimate hub for web-based games.",
-  icons: {
-    icon: "/icon.png",
-  },
 };
 
 import { ThemeProvider } from "@/components/theme-provider";
