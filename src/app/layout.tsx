@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title: "Tiny Universe Games",
   description: "The ultimate hub for web-based games.",
   icons: {
-    icon: "cosmos-icon.png",
+    icon: "custom-icon.png",
   },
 };
 

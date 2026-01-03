@@ -7,11 +7,11 @@ export default function Navbar() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
-          className="flex items-center gap-2 transition-opacity hover:opacity-80"
+          className="flex items-center gap-3 transition-opacity hover:opacity-80"
         >
-          <div className="relative h-8 w-8 overflow-hidden rounded-full ring-2 ring-nexus-cyan/50">
+          <div className="relative h-8 w-8 overflow-hidden rounded-lg ring-2 ring-nexus-cyan/50">
             <Image
-              src="/cosmos-icon.png"
+              src="/custom-icon.png"
               alt="Tiny Universe Games Logo"
               fill
               className="object-cover"

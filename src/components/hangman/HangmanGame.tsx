@@ -234,17 +234,20 @@ export default function HangmanGame() {
         </button>
       </div>
 
-      <div className="bg-nexus-dark/50 p-8 rounded-3xl border border-white/5 flex flex-col items-center gap-8 w-full shadow-2xl relative">
-        <div className="absolute top-4 left-6 flex flex-wrap gap-2">
-          <div className="text-nexus-cyan text-sm font-semibold tracking-wider uppercase border border-nexus-cyan/30 px-3 py-1 rounded-full bg-nexus-cyan/10">
+      <div className="bg-nexus-dark/50 p-4 sm:p-8 rounded-3xl border border-white/5 flex flex-col items-center gap-8 w-full shadow-2xl relative overflow-hidden">
+        <div className="flex flex-wrap gap-2 w-full justify-between sm:absolute sm:top-4 sm:left-6 sm:w-auto sm:justify-start z-10">
+          <div className="text-nexus-cyan text-xs sm:text-sm font-semibold tracking-wider uppercase border border-nexus-cyan/30 px-2 py-1 sm:px-3 sm:py-1 rounded-full bg-nexus-cyan/10">
             {currentWord.category}
           </div>
-          <div className="text-nexus-cyan text-sm font-semibold tracking-wider uppercase border border-nexus-cyan/30 px-3 py-1 rounded-full bg-nexus-cyan/10">
+          <div className="text-nexus-cyan text-xs sm:text-sm font-semibold tracking-wider uppercase border border-nexus-cyan/30 px-2 py-1 sm:px-3 sm:py-1 rounded-full bg-nexus-cyan/10">
             {currentWord.word.replace(/ /g, "").length} Letters
           </div>
         </div>
 
-        <HangmanDrawing numberOfGuesses={incorrectLetters.length} />
+        <div className="scale-75 sm:scale-100 origin-top transform-gpu mt-4 sm:mt-0">
+          <HangmanDrawing numberOfGuesses={incorrectLetters.length} />
+        </div>
+
         <WordDisplay
           reveal={isLoser}
           wordToGuess={currentWord.word}
