@@ -124,6 +124,8 @@ const WORDS: WordItem[] = [
   { word: "fullmetal alchemist", category: "Anime" },
   { word: "hunter x hunter", category: "Anime" },
   { word: "chainsaw man", category: "Anime" },
+  { word: "a silent voice", category: "Anime" },
+  { word: "one punch man", category: "Anime" },
 
   // Complex Words
   { word: "extraordinary", category: "Complex Word" },
@@ -264,6 +266,7 @@ const WORDS: WordItem[] = [
   { word: "antidisestablishmentarianism", category: "Long Word" },
   { word: "hippopotomonstrosesquippedaliophobia", category: "Long Word" },
   { word: "floccinaucinihilipilification", category: "Long Word" },
+  { word: "pseudopseudohypoparathyroidism", category: "Long Word" },
   { word: "incomprehensibilities", category: "Long Word" },
 ];
 
