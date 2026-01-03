@@ -1,2 +1,0 @@
-# GameNexus
-A game hub.
