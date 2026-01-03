@@ -8,6 +8,9 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "Tiny Universe Games",
   description: "The ultimate hub for web-based games.",
+  icons: {
+    icon: "cosmos-icon.png",
+  },
 };
 
 import { ThemeProvider } from "@/components/theme-provider";

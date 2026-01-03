@@ -11,14 +11,14 @@ export default function Navbar() {
         >
           <div className="relative h-8 w-8 overflow-hidden rounded-full ring-2 ring-nexus-cyan/50">
             <Image
-              src="/icon.png"
-              alt="GameNexus Logo"
+              src="/cosmos-icon.png"
+              alt="Tiny Universe Games Logo"
               fill
               className="object-cover"
             />
           </div>
           <span className="bg-linear-to-r from-accent to-primary bg-clip-text text-xl font-bold text-transparent">
-            GameNexus
+            Tiny Universe Games
           </span>
         </Link>
         <div className="flex items-center gap-4">
