@@ -334,7 +334,7 @@ export default function HangmanGame() {
 
     const wordItem = {
       word: customWord.toLowerCase().trim(),
-      category: customCategory,
+      category: customCategory.trim() || "Custom",
     };
     setCurrentWord(wordItem);
     setIsMakerReady(true);
@@ -802,10 +802,10 @@ export default function HangmanGame() {
               />
               <input
                 type="text"
-                placeholder="Category (e.g. Movies)"
+                placeholder="Category (Default: Custom)"
                 value={customCategory}
                 onChange={(e) => setCustomCategory(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 rounded-xl px-5 py-3 text-white/50 text-sm font-bold focus:outline-none focus:border-nexus-violet transition-all"
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-5 py-3 text-white font-medium focus:outline-none focus:border-nexus-violet transition-all"
               />
               <button
                 onClick={submitCustomWord}
@@ -973,6 +973,14 @@ export default function HangmanGame() {
         <div className="flex gap-2 mb-4">
           <div className="px-4 py-1 rounded-full bg-nexus-cyan/10 border border-nexus-cyan/20 text-nexus-cyan text-[10px] font-black uppercase tracking-widest">
             {currentWord.category}
+          </div>
+          <div className="px-4 py-1 rounded-full bg-white/5 border border-white/10 text-gray-400 text-[10px] font-black uppercase tracking-widest">
+            {currentWord.word.replace(/\s/g, "").length} Letters
+          </div>
+          <div className="px-4 py-1 rounded-full bg-red-500/10 border border-red-500/20 text-red-500 text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5">
+            <span className="text-red-500/50">LIVES:</span>{" "}
+            {6 - incorrectLetters.length}
+            <span className="text-[8px] opacity-40">XXXXXX</span>
           </div>
         </div>
 

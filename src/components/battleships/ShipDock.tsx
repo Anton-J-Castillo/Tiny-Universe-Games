@@ -6,6 +6,8 @@ import { motion } from "framer-motion";
 interface ShipDockProps {
   unplacedShips: { type: ShipType; length: number; width: number }[];
   onDragStart: (shipType: ShipType, length: number, width: number) => void;
+  onSelect?: (shipType: ShipType, length: number, width: number) => void;
+  selectedShip?: { type: ShipType; length: number; width: number } | null;
 }
 
 const SHIP_COLORS: Record<ShipType, string> = {
@@ -24,7 +26,12 @@ const SHIP_NAMES: Record<ShipType, string> = {
   patrolBoat: "Patrol Boat",
 };
 
-export function ShipDock({ unplacedShips, onDragStart }: ShipDockProps) {
+export function ShipDock({
+  unplacedShips,
+  onDragStart,
+  onSelect,
+  selectedShip,
+}: ShipDockProps) {
   return (
     <div className="flex flex-col gap-4 p-6 bg-nexus-dark/80 rounded-3xl border border-white/10 shadow-2xl">
       <h3 className="text-xl font-black text-white uppercase tracking-wider italic">
@@ -47,11 +54,19 @@ export function ShipDock({ unplacedShips, onDragStart }: ShipDockProps) {
               onDragStart={() =>
                 onDragStart(ship.type, ship.length, ship.width)
               }
+              onClick={() => onSelect?.(ship.type, ship.length, ship.width)}
               className="cursor-grab active:cursor-grabbing"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
             >
-              <div className="bg-white/5 hover:bg-white/10 transition-colors rounded-xl p-4 border border-white/10">
+              <div
+                className={`transition-all rounded-xl p-4 border ${
+                  selectedShip?.type === ship.type &&
+                  selectedShip.length === ship.length
+                    ? "bg-nexus-blue/20 border-nexus-blue shadow-[0_0_20px_rgba(0,100,255,0.3)]"
+                    : "bg-white/5 border-white/10 hover:bg-white/10"
+                }`}
+              >
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-sm font-black text-white uppercase tracking-wide">
                     {SHIP_NAMES[ship.type]}

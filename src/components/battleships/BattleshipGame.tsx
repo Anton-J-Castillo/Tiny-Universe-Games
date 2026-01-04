@@ -425,6 +425,23 @@ export default function BattleshipGame() {
     return true;
   };
 
+  const handleShipSelect = (
+    shipType: ShipType,
+    length: number,
+    width: number
+  ) => {
+    // If clicking same ship, toggle off
+    if (
+      draggedShip?.type === shipType &&
+      draggedShip.length === length &&
+      draggedShip.width === width
+    ) {
+      setDraggedShip(null);
+    } else {
+      setDraggedShip({ type: shipType, length, width });
+    }
+  };
+
   const handleFire = (r: number, c: number) => {
     if (!myTurn || phase !== "BATTLE") return;
     if (
@@ -640,6 +657,8 @@ export default function BattleshipGame() {
             <ShipDock
               unplacedShips={unplacedShips}
               onDragStart={handleDragStart}
+              onSelect={handleShipSelect}
+              selectedShip={draggedShip}
             />
           </div>
         )}

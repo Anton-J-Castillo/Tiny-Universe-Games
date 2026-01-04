@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { supabase } from "@/lib/supabase";
+import { RealtimeChannel } from "@supabase/supabase-js";
 import { useAuth } from "@/components/auth/AuthContext";
 import DrawingCanvas from "./DrawingCanvas";
 import { DRAW_WORDS, DrawWord } from "@/lib/draw-it/words";
@@ -40,7 +41,8 @@ interface Room {
 
 export default function DrawItGame() {
   const { user } = useAuth();
-  const username = user?.email?.split("@")[0] || "Guest";
+  const username =
+    user?.user_metadata?.username || user?.email?.split("@")[0] || "Guest";
 
   const [phase, setPhase] = useState<GamePhase>("HOME");
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -67,6 +69,7 @@ export default function DrawItGame() {
 
   const supabaseMissing = !process.env.NEXT_PUBLIC_SUPABASE_URL;
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const roomChannelRef = useRef<RealtimeChannel | null>(null);
 
   // --- ROOM LIST / LOBBY SYNC ---
   useEffect(() => {
@@ -126,6 +129,7 @@ export default function DrawItGame() {
     const channel = supabase.channel(`draw-it-room-${currentRoom.id}`, {
       config: { presence: { key: username } },
     });
+    roomChannelRef.current = channel;
 
     channel
       .on("presence", { event: "sync" }, () => {
@@ -173,6 +177,7 @@ export default function DrawItGame() {
 
     return () => {
       channel.unsubscribe();
+      roomChannelRef.current = null;
     };
   }, [supabaseMissing, currentRoom, phase, username]);
 
@@ -203,11 +208,21 @@ export default function DrawItGame() {
     setLastDrawers(newLastDrawers);
     const word = DRAW_WORDS[Math.floor(Math.random() * DRAW_WORDS.length)];
 
-    supabase.channel(`draw-it-room-${currentRoom.id}`).send({
-      type: "broadcast",
-      event: "next_turn",
-      payload: { drawer: nextDrawer, word, time: 60 },
-    });
+    if (roomChannelRef.current) {
+      roomChannelRef.current.send({
+        type: "broadcast",
+        event: "next_turn",
+        payload: { drawer: nextDrawer, word, time: 60 },
+      });
+
+      // Update locally for host immediately
+      setDrawer(nextDrawer);
+      setCurrentWord(word);
+      setPhase("PLAYING");
+      setTimeLeft(60);
+      setGuesses([]);
+      setClearTrigger((prev) => prev + 1);
+    }
   }, [isHost, currentRoom, players, lastDrawers]);
 
   useEffect(() => {
@@ -259,11 +274,16 @@ export default function DrawItGame() {
 
   const handleStartGame = () => {
     if (!isHost || !currentRoom) return;
-    supabase.channel(`draw-it-room-${currentRoom.id}`).send({
-      type: "broadcast",
-      event: "game_start",
-    });
-    startNextTurn();
+
+    if (roomChannelRef.current) {
+      roomChannelRef.current.send({
+        type: "broadcast",
+        event: "game_start",
+      });
+      setPhase("PLAYING");
+      setHostLeft(false);
+      startNextTurn();
+    }
   };
 
   const submitGuess = (e: React.FormEvent) => {
@@ -274,11 +294,16 @@ export default function DrawItGame() {
     const isCorrect =
       myGuess.toLowerCase().trim() === currentWord.word.toLowerCase();
 
-    supabase.channel(`draw-it-room-${currentRoom.id}`).send({
-      type: "broadcast",
-      event: "guess",
-      payload: { u: username, t: myGuess, c: isCorrect },
-    });
+    if (roomChannelRef.current) {
+      const payload = { u: username, t: myGuess, c: isCorrect };
+      roomChannelRef.current.send({
+        type: "broadcast",
+        event: "guess",
+        payload,
+      });
+      // Update locally for sender immediately
+      setGuesses((prev) => [...prev, payload]);
+    }
 
     if (isCorrect && isHost) {
       setTimeout(startNextTurn, 2000);
@@ -288,8 +313,8 @@ export default function DrawItGame() {
   };
 
   const confirmLeave = () => {
-    if (currentRoom && isHost) {
-      supabase.channel(`draw-it-room-${currentRoom.id}`).send({
+    if (currentRoom && isHost && roomChannelRef.current) {
+      roomChannelRef.current.send({
         type: "broadcast",
         event: "host_left",
       });
@@ -623,8 +648,8 @@ export default function DrawItGame() {
           <DrawingCanvas
             isDrawer={isMyTurn}
             onDraw={(path) => {
-              if (currentRoom) {
-                supabase.channel(`draw-it-room-${currentRoom.id}`).send({
+              if (currentRoom && roomChannelRef.current) {
+                roomChannelRef.current.send({
                   type: "broadcast",
                   event: "draw",
                   payload: path,

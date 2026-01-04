@@ -30,18 +30,18 @@ export default function DrawingCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const contextRef = useRef<CanvasRenderingContext2D | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
-  const [color, setColor] = useState("#ffffff");
+  const [color, setColor] = useState("#000000");
   const [tool, setTool] = useState<"pencil" | "marker" | "eraser">("pencil");
   const currentPath = useRef<Point[]>([]);
 
   const colors = [
-    "#ffffff", // White
+    "#000000", // Black
+    "#555555", // Dark Grey
     "#ff4444", // Red
     "#ffaa00", // Orange
     "#ffdd00", // Yellow
-    "#44ff44", // Green
-    "#00ffff", // Cyan
-    "#4444ff", // Blue
+    "#22aa22", // Darker Green
+    "#0099ff", // Darker Blue
     "#aa00ff", // Purple
     "#ff00ff", // Pink
   ];
@@ -95,9 +95,9 @@ export default function DrawingCanvas({
     if (!context || path.points.length < 2) return;
 
     context.beginPath();
-    context.strokeStyle = path.tool === "eraser" ? "#000000" : path.color;
-    // Note: Since we are using a black background for the canvas container,
-    // eraser should draw in black or clearRect. For simplicity here, black.
+    context.strokeStyle = path.tool === "eraser" ? "#ffffff" : path.color;
+    // Note: Since we are using a white background for the canvas container,
+    // eraser should draw in white or clearRect. For simplicity here, white.
     if (path.tool === "eraser") {
       context.globalCompositeOperation = "destination-out";
     } else {
@@ -135,7 +135,7 @@ export default function DrawingCanvas({
     const lastPos = currentPath.current[currentPath.current.length - 1];
 
     context.beginPath();
-    context.strokeStyle = tool === "eraser" ? "#000000" : color;
+    context.strokeStyle = tool === "eraser" ? "#ffffff" : color;
 
     if (tool === "eraser") {
       context.globalCompositeOperation = "destination-out";
@@ -189,7 +189,7 @@ export default function DrawingCanvas({
 
   return (
     <div className="flex flex-col gap-4 w-full max-w-4xl mx-auto">
-      <div className="relative bg-black rounded-2xl border border-white/10 overflow-hidden shadow-2xl cursor-crosshair aspect-4/3">
+      <div className="relative bg-white rounded-2xl border border-white/10 overflow-hidden shadow-2xl cursor-crosshair aspect-4/3">
         <canvas
           ref={canvasRef}
           onMouseDown={startDrawing}

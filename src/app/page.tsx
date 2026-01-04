@@ -88,7 +88,7 @@ export default function Home() {
           description="Drop your discs and be the first to connect four! Play against a challenging CPU or battle online."
           href="/games/connectfour"
           gradient="bg-linear-to-br from-nexus-blue to-nexus-cyan"
-          image="/ConnectFour.png"
+          image="/Connect-Four.png"
           onlineCount={presence.connectfour}
         />
 

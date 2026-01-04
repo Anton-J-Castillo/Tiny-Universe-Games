@@ -150,7 +150,22 @@ export function BattleshipBoard({
                   ? { scale: 1.1, backgroundColor: "rgba(255,255,255,0.1)" }
                   : {}
               }
-              onClick={() => !disabled && onCellClick?.(r, c)}
+              onClick={() => {
+                if (isPlacementMode && draggedShip && onShipDrop) {
+                  onShipDrop(
+                    r,
+                    c,
+                    draggedShip.type,
+                    draggedShip.length,
+                    draggedShip.width,
+                    isHorizontal
+                  );
+                } else if (!disabled) {
+                  onCellClick?.(r, c);
+                }
+              }}
+              onMouseEnter={() => isPlacementMode && setHoverCell({ r, c })}
+              onMouseLeave={() => isPlacementMode && setHoverCell(null)}
               onDragOver={
                 isPlacementMode ? (e) => handleDragOver(e, r, c) : undefined
               }
