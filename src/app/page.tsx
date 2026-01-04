@@ -12,6 +12,7 @@ export default function Home() {
     connectfour: 0,
     battleships: 0,
     drawit: 0,
+    ultimatettt: 0,
   });
 
   useEffect(() => {
@@ -22,6 +23,7 @@ export default function Home() {
       { id: "connectfour-presence", key: "connectfour" },
       { id: "battleships-presence", key: "battleships" },
       { id: "draw-it-lobby", key: "drawit" },
+      { id: "ultimate-ttt-presence", key: "ultimatettt" },
     ];
 
     const activeChannels = channels.map((c) => {
@@ -108,6 +110,15 @@ export default function Home() {
           gradient="bg-linear-to-br from-nexus-violet via-purple-600 to-nexus-blue"
           image="/Draw-It.png"
           onlineCount={presence.drawit}
+        />
+
+        <GameCard
+          title="Ultimate Tic-Tac-Toe"
+          description="The 9x9 evolution of the classic. Conquer small boards to claim the galaxy! Strategic depth meets chaotic fun."
+          href="/ultimate-tic-tac-toe"
+          gradient="bg-linear-to-br from-nexus-blue to-nexus-violet"
+          image="/Ultimate-TicTacToe.png"
+          onlineCount={presence.ultimatettt}
         />
       </div>
     </div>

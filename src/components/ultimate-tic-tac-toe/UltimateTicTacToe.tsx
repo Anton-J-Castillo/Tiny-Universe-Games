@@ -1,0 +1,494 @@
+"use client";
+
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/components/auth/AuthContext";
+import { RealtimeChannel } from "@supabase/supabase-js";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  BigBoard,
+  getInitialBoard,
+  isValidMove,
+  checkWinner,
+  Player,
+  WinState,
+} from "@/lib/ultimate-tic-tac-toe/logic";
+import { UltimateBoard } from "./UltimateBoard";
+import { getBestMove } from "@/lib/ultimate-tic-tac-toe/cpu";
+
+type GamePhase = "HUB" | "SEARCHING" | "PLAYING" | "RESULT";
+
+interface OnlineRoom {
+  id: string;
+  opponent: string;
+  playerRole: Player;
+}
+
+export default function UltimateTicTacToe() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const username =
+    user?.user_metadata?.username || user?.email?.split("@")[0] || "Guest";
+
+  const [phase, setPhase] = useState<GamePhase>("HUB");
+  const [board, setBoard] = useState<BigBoard>(getInitialBoard());
+  const [currentPlayer, setCurrentPlayer] = useState<Player>("X");
+  const [activeSquare, setActiveSquare] = useState<number | null>(null);
+  const [winner, setWinner] = useState<WinState>(null);
+
+  const [onlinePlayers, setOnlinePlayers] = useState(0);
+  const [room, setRoom] = useState<OnlineRoom | null>(null);
+  const [myRole, setMyRole] = useState<Player | null>(null);
+  const [isCPU, setIsCPU] = useState(false);
+  const [opponentLeft, setOpponentLeft] = useState(false);
+
+  const roomChannelRef = useRef<RealtimeChannel | null>(null);
+  const phaseRef = useRef<GamePhase>("HUB");
+  const supabaseMissing = !process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+  // Keep phaseRef synced
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  // --- PRESENCE ---
+  useEffect(() => {
+    if (supabaseMissing) return;
+    const channel = supabase.channel("ultimate-ttt-presence", {
+      config: { presence: { key: username } },
+    });
+
+    channel
+      .on("presence", { event: "sync" }, () => {
+        setOnlinePlayers(Object.keys(channel.presenceState()).length);
+      })
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          await channel.track({ online_at: new Date().toISOString() });
+        }
+      });
+
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [supabaseMissing, username]);
+
+  // --- GAME LOGIC ---
+  const resetGame = useCallback(() => {
+    setBoard(getInitialBoard());
+    setCurrentPlayer("X");
+    setActiveSquare(null);
+    setWinner(null);
+    setPhase("PLAYING");
+    setOpponentLeft(false);
+  }, []);
+
+  const handleMove = useCallback(
+    (bigIdx: number, smallIdx: number, isLocal = true) => {
+      if (winner) return;
+      if (!isValidMove(board, activeSquare, bigIdx, smallIdx)) return;
+
+      // In online mode, verify it's my turn
+      if (room && isLocal && currentPlayer !== myRole) return;
+      // In CPU mode, verify it's my turn
+      if (isCPU && isLocal && currentPlayer !== myRole) return;
+
+      const newBoard = board.map((small, bIdx) => {
+        if (bIdx !== bigIdx) return small;
+        const newSmall = [...small];
+        newSmall[smallIdx] = currentPlayer;
+        return newSmall;
+      });
+
+      setBoard(newBoard);
+
+      // Broadcast move if online and local
+      if (room && isLocal && roomChannelRef.current) {
+        roomChannelRef.current.send({
+          type: "broadcast",
+          event: "move",
+          payload: { bigIdx, smallIdx, player: currentPlayer },
+        });
+      }
+
+      // Determine next active square
+      const smallBoardWinner = checkWinner(newBoard[smallIdx]);
+      if (smallBoardWinner !== null) {
+        // If the target square is finished, player can go anywhere
+        setActiveSquare(null);
+      } else {
+        setActiveSquare(smallIdx);
+      }
+
+      // Check overall winner
+      const bigBoardState = newBoard.map((small) => checkWinner(small));
+      const gameWinner = checkWinner(bigBoardState as (Player | null)[]);
+
+      if (gameWinner) {
+        setWinner(gameWinner);
+        setPhase("RESULT");
+      } else {
+        setCurrentPlayer((prev) => (prev === "X" ? "O" : "X"));
+      }
+    },
+    [board, activeSquare, winner, room, isCPU, currentPlayer, myRole]
+  );
+
+  // --- GAME CHANNEL & PRESENCE ---
+  useEffect(() => {
+    if (!room || phase !== "PLAYING" || supabaseMissing) return;
+
+    const channel = supabase.channel(`game-${room.id}`);
+    roomChannelRef.current = channel;
+
+    channel
+      .on("broadcast", { event: "move" }, ({ payload }) => {
+        handleMove(payload.bigIdx, payload.smallIdx, false);
+      })
+      .on("presence", { event: "leave" }, ({ leftPresences }) => {
+        // If anyone leaves and we're playing and they're not us, they're the opponent
+        if (phaseRef.current === "PLAYING") {
+          const anyOpponentLeft = leftPresences.some(
+            (p) => p.username !== username
+          );
+          if (anyOpponentLeft) {
+            setOpponentLeft(true);
+          }
+        }
+      })
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          await channel.track({ username });
+        }
+      });
+
+    return () => {
+      channel.unsubscribe();
+      roomChannelRef.current = null;
+    };
+  }, [room, phase, username, supabaseMissing, handleMove]);
+
+  const leaveGame = useCallback(() => {
+    setRoom(null);
+    setIsCPU(false);
+    setMyRole(null);
+    setPhase("HUB");
+    resetGame();
+  }, [resetGame]);
+
+  // --- MATCHMAKING ---
+  useEffect(() => {
+    if (phase !== "SEARCHING" || supabaseMissing) return;
+
+    const channel = supabase.channel("ultimate-ttt-matchmaking");
+
+    channel
+      .on("broadcast", { event: "match" }, ({ payload }) => {
+        if (payload.opponent === username) {
+          setRoom({
+            id: payload.roomId,
+            opponent: payload.inviter,
+            playerRole: "O",
+          });
+          setMyRole("O");
+          setPhase("PLAYING");
+        }
+      })
+      .on("broadcast", { event: "search" }, ({ payload }) => {
+        if (payload.u !== username) {
+          const roomId = `uttt-${Math.random().toString(36).substr(2, 9)}`;
+          setRoom({ id: roomId, opponent: payload.u, playerRole: "X" });
+          setMyRole("X");
+          setPhase("PLAYING");
+
+          channel.send({
+            type: "broadcast",
+            event: "match",
+            payload: { roomId, opponent: payload.u, inviter: username },
+          });
+        }
+      })
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          channel.send({
+            type: "broadcast",
+            event: "search",
+            payload: { u: username },
+          });
+        }
+      });
+
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [phase, username, supabaseMissing]);
+
+  const startSearching = () => {
+    setPhase("SEARCHING");
+    setIsCPU(false);
+  };
+
+  const startCPUMatch = () => {
+    setIsCPU(true);
+    setMyRole("X");
+    setRoom(null);
+    resetGame();
+  };
+
+  // --- CPU TURN ---
+  useEffect(() => {
+    if (isCPU && phase === "PLAYING" && currentPlayer === "O" && !winner) {
+      const timer = setTimeout(() => {
+        const move = getBestMove(board, activeSquare, "O");
+        if (move.bigIdx !== -1) {
+          handleMove(move.bigIdx, move.smallIdx, false);
+        }
+      }, 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [isCPU, phase, currentPlayer, board, activeSquare, winner, handleMove]);
+
+  return (
+    <div className="flex flex-col items-center justify-center min-h-[80vh] w-full max-w-5xl mx-auto px-6 py-12">
+      <AnimatePresence mode="wait">
+        {phase === "HUB" && (
+          <motion.div
+            key="hub"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="text-center space-y-12"
+          >
+            <div className="space-y-4">
+              <h1 className="text-6xl font-black italic tracking-tighter bg-linear-to-r from-nexus-blue to-nexus-violet bg-clip-text text-transparent uppercase">
+                ULTIMATE TIC-TAC-TOE
+              </h1>
+              <p className="text-gray-400 font-medium tracking-widest uppercase text-sm">
+                Master the 9x9 Grid. Rule the Universe.
+              </p>
+            </div>
+
+            <div className="flex flex-col md:flex-row gap-6 justify-center">
+              <button
+                onClick={startCPUMatch}
+                className="group relative px-12 py-8 bg-white/5 border border-white/10 rounded-3xl hover:border-nexus-blue/50 hover:bg-white/10 transition-all text-left"
+              >
+                <div className="text-nexus-blue font-black text-2xl italic">
+                  VS CPU
+                </div>
+                <div className="text-gray-500 text-[10px] font-bold uppercase tracking-widest mt-1">
+                  Challenge the Bot
+                </div>
+              </button>
+
+              <button
+                onClick={startSearching}
+                disabled={!user}
+                className={`group relative px-12 py-8 bg-white/5 border border-white/10 rounded-3xl transition-all text-left ${
+                  user
+                    ? "hover:border-nexus-violet/50 hover:bg-white/10"
+                    : "opacity-50 cursor-not-allowed"
+                }`}
+              >
+                <div className="text-nexus-violet font-black text-2xl italic">
+                  MULTIPLAYER
+                </div>
+                <div className="text-gray-500 text-[10px] font-bold uppercase tracking-widest mt-1">
+                  {user
+                    ? `${onlinePlayers} Players Online`
+                    : "Login to Play Online"}
+                </div>
+              </button>
+            </div>
+
+            <Link
+              href="/"
+              className="inline-block text-gray-500 hover:text-white transition-colors text-xs font-black uppercase tracking-widest"
+            >
+              ← Return to Base
+            </Link>
+          </motion.div>
+        )}
+
+        {phase === "SEARCHING" && (
+          <motion.div
+            key="searching"
+            className="flex flex-col items-center gap-8"
+          >
+            <div className="relative h-32 w-32">
+              <div className="absolute inset-0 border-4 border-nexus-blue/20 rounded-full" />
+              <motion.div
+                animate={{ rotate: 360 }}
+                transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+                className="absolute inset-0 border-4 border-transparent border-t-nexus-blue rounded-full"
+              />
+            </div>
+            <div className="text-center space-y-2">
+              <h2 className="text-3xl font-black text-white italic">
+                SEARCHING...
+              </h2>
+              <p className="text-gray-400 text-xs font-bold uppercase tracking-widest animate-pulse">
+                Scanning the multiverse for a worthy foe
+              </p>
+            </div>
+            <button
+              onClick={() => setPhase("HUB")}
+              className="text-red-500 text-xs font-black uppercase tracking-widest hover:text-red-400"
+            >
+              Abort Search
+            </button>
+          </motion.div>
+        )}
+
+        {(phase === "PLAYING" || phase === "RESULT") && (
+          <motion.div
+            key="game"
+            className="w-full flex flex-col items-center gap-8"
+          >
+            {/* Header */}
+            <div className="w-full flex justify-between items-center bg-white/5 p-4 rounded-2xl border border-white/10">
+              <button
+                onClick={() => router.push("/")}
+                className="text-gray-500 hover:text-white text-[10px] font-black uppercase tracking-widest"
+              >
+                ← Exit
+              </button>
+
+              <div className="flex items-center gap-8">
+                <div
+                  className={`flex flex-col items-center transition-opacity ${
+                    currentPlayer === "X" ? "opacity-100" : "opacity-30"
+                  }`}
+                >
+                  <span className="text-[10px] text-gray-500 font-bold uppercase">
+                    Player X
+                  </span>
+                  <span className="text-xl font-black text-nexus-blue italic">
+                    {room && myRole === "X"
+                      ? "YOU"
+                      : isCPU
+                      ? myRole === "X"
+                        ? "YOU"
+                        : "BOT"
+                      : "P1"}
+                  </span>
+                </div>
+                <div className="h-8 w-px bg-white/10" />
+                <div
+                  className={`flex flex-col items-center transition-opacity ${
+                    currentPlayer === "O" ? "opacity-100" : "opacity-30"
+                  }`}
+                >
+                  <span className="text-[10px] text-gray-500 font-bold uppercase">
+                    Player O
+                  </span>
+                  <span className="text-xl font-black text-nexus-violet italic">
+                    {room && myRole === "O"
+                      ? "YOU"
+                      : isCPU
+                      ? myRole === "O"
+                        ? "YOU"
+                        : "BOT"
+                      : "P2"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="px-4 py-1.5 bg-nexus-blue/10 border border-nexus-blue/20 rounded-full">
+                <span className="text-[10px] text-nexus-blue font-black uppercase tracking-widest">
+                  {room
+                    ? "Ranked Match"
+                    : isCPU
+                    ? "Bot Skirmish"
+                    : "Local Duel"}
+                </span>
+              </div>
+            </div>
+
+            <UltimateBoard
+              board={board}
+              onMove={handleMove}
+              activeSquare={activeSquare}
+              disabled={room || isCPU ? currentPlayer !== myRole : false}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Disconnect Modal */}
+      <AnimatePresence>
+        {opponentLeft && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-60 flex items-center justify-center bg-black/90 backdrop-blur-xl p-6"
+          >
+            <motion.div
+              initial={{ scale: 0.9, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              className="bg-nexus-dark border border-red-500/20 p-12 rounded-[3rem] text-center shadow-2xl space-y-8 max-w-md"
+            >
+              <div className="w-20 h-20 bg-red-500/10 rounded-full flex items-center justify-center mx-auto border border-red-500/20">
+                <span className="text-4xl">📡</span>
+              </div>
+              <div className="space-y-4">
+                <h2 className="text-4xl font-black italic tracking-tighter text-white uppercase">
+                  Opponent Fled
+                </h2>
+                <div className="text-red-500 font-bold uppercase tracking-[0.2em] text-xs">
+                  Their connection was lost to the void
+                </div>
+              </div>
+              <p className="text-gray-400 text-sm leading-relaxed">
+                The multiverse remains yours. Victory by forfeit has been
+                granted.
+              </p>
+              <button
+                onClick={() => router.push("/")}
+                className="w-full px-10 py-4 bg-white/5 border border-white/10 text-white font-black rounded-2xl hover:bg-white/10 active:scale-95 transition-all uppercase tracking-widest text-xs"
+              >
+                Return to Site Hub
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Result Modal */}
+      <AnimatePresence>
+        {phase === "RESULT" && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-6"
+          >
+            <motion.div
+              initial={{ scale: 0.9, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              className="bg-nexus-dark border border-white/10 p-12 rounded-[3rem] text-center shadow-2xl space-y-8"
+            >
+              <h2 className="text-7xl font-black italic tracking-tighter bg-linear-to-b from-white to-gray-400 bg-clip-text text-transparent">
+                {winner === "DRAW" ? "NO ONE RULES" : `${winner} RULES`}
+              </h2>
+              <div className="text-gray-400 font-bold uppercase tracking-[0.3em] text-xs">
+                {winner === "DRAW"
+                  ? "The multiverse remains in balance"
+                  : "The grid has been conquered"}
+              </div>
+              <button
+                onClick={room ? leaveGame : resetGame}
+                className="px-10 py-4 bg-nexus-blue text-white font-black rounded-2xl hover:scale-105 active:scale-95 transition-all uppercase tracking-widest text-sm shadow-[0_10px_30px_rgba(0,100,255,0.3)]"
+              >
+                Return to Base
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

@@ -678,15 +678,15 @@ export default function BattleshipGame() {
                 showShips={false}
                 disabled={!myTurn}
               />
-              {myTurn ? (
-                <div className="px-6 py-2 bg-nexus-blue text-white text-[10px] font-black rounded-lg animate-pulse uppercase tracking-widest">
-                  YOUR TURN TO FIRE
-                </div>
-              ) : (
-                <div className="px-6 py-2 bg-white/5 text-gray-500 text-[10px] font-black rounded-lg uppercase tracking-widest">
-                  AWAITING ENEMY SALVO
-                </div>
-              )}
+              <div
+                className={`px-6 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all duration-300 ${
+                  myTurn
+                    ? "bg-nexus-blue text-white animate-pulse"
+                    : "bg-white/5 text-gray-500"
+                }`}
+              >
+                {myTurn ? "YOUR TURN TO FIRE" : "AWAITING ENEMY SALVO"}
+              </div>
             </div>
 
             <div className="flex flex-col items-center gap-6 flex-1">

@@ -59,7 +59,7 @@ export default function DrawItGame() {
     { u: string; t: string; c: boolean }[]
   >([]);
   const [myGuess, setMyGuess] = useState("");
-  const [lastDrawers, setLastDrawers] = useState<string[]>([]);
+  const [score, setScore] = useState(0);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [roomName, setRoomName] = useState(`${username}'s Room`);
@@ -142,7 +142,7 @@ export default function DrawItGame() {
             isHost: currentRoom ? key === currentRoom.host : false,
           };
         });
-        setPlayers(pList);
+        setPlayers(pList.sort((a, b) => b.score - a.score));
       })
       .on("broadcast", { event: "game_start" }, () => {
         setPhase("PLAYING");
@@ -171,7 +171,7 @@ export default function DrawItGame() {
       })
       .subscribe(async (status) => {
         if (status === "SUBSCRIBED") {
-          await channel.track({ username, score: 0 });
+          await channel.track({ username, score });
         }
       });
 
@@ -179,7 +179,7 @@ export default function DrawItGame() {
       channel.unsubscribe();
       roomChannelRef.current = null;
     };
-  }, [supabaseMissing, currentRoom, phase, username]);
+  }, [supabaseMissing, currentRoom, phase, username, score]);
 
   // --- HOST GAME LOOP ---
   const isHost = currentRoom?.host === username;
@@ -187,25 +187,20 @@ export default function DrawItGame() {
   const startNextTurn = useCallback(() => {
     if (!isHost || !currentRoom) return;
 
-    // Pick next drawer
-    const availablePlayers = players.filter(
-      (p) => !lastDrawers.includes(p.username)
+    // Sequential rotation
+    const sortedPlayers = [...players].sort((a, b) =>
+      a.username.localeCompare(b.username)
     );
-    let nextDrawer;
-    let newLastDrawers = [...lastDrawers];
+    if (sortedPlayers.length === 0) return;
 
-    if (availablePlayers.length === 0) {
-      if (players.length === 0) return;
-      nextDrawer = players[Math.floor(Math.random() * players.length)].username;
-      newLastDrawers = [nextDrawer];
-    } else {
-      nextDrawer =
-        availablePlayers[Math.floor(Math.random() * availablePlayers.length)]
-          .username;
-      newLastDrawers.push(nextDrawer);
+    let nextIndex = 0;
+    if (drawer) {
+      const currentIndex = sortedPlayers.findIndex(
+        (p) => p.username === drawer
+      );
+      nextIndex = (currentIndex + 1) % sortedPlayers.length;
     }
-
-    setLastDrawers(newLastDrawers);
+    const nextDrawer = sortedPlayers[nextIndex].username;
     const word = DRAW_WORDS[Math.floor(Math.random() * DRAW_WORDS.length)];
 
     if (roomChannelRef.current) {
@@ -223,7 +218,7 @@ export default function DrawItGame() {
       setGuesses([]);
       setClearTrigger((prev) => prev + 1);
     }
-  }, [isHost, currentRoom, players, lastDrawers]);
+  }, [isHost, currentRoom, players, drawer]);
 
   useEffect(() => {
     if (phase === "PLAYING" && timeLeft > 0) {
@@ -243,6 +238,22 @@ export default function DrawItGame() {
       }
     };
   }, [phase, timeLeft, isHost, startNextTurn]);
+
+  // --- AUTO-SKIP ROUND ---
+  useEffect(() => {
+    if (!isHost || phase !== "PLAYING" || players.length <= 1) return;
+
+    const correctGuessers = new Set(guesses.filter((g) => g.c).map((g) => g.u));
+
+    // Check if everyone except the drawer has guessed correctly
+    const totalGuessers = players.length - 1;
+    if (correctGuessers.size >= totalGuessers && totalGuessers > 0) {
+      const timer = setTimeout(() => {
+        startNextTurn();
+      }, 2000); // Small delay so people can see the last guess
+      return () => clearTimeout(timer);
+    }
+  }, [guesses, players, isHost, phase, startNextTurn]);
 
   // --- ACTIONS ---
   const handleCreateRoom = () => {
@@ -296,17 +307,18 @@ export default function DrawItGame() {
 
     if (roomChannelRef.current) {
       const payload = { u: username, t: myGuess, c: isCorrect };
-      roomChannelRef.current.send({
-        type: "broadcast",
-        event: "guess",
-        payload,
-      });
       // Update locally for sender immediately
       setGuesses((prev) => [...prev, payload]);
+      if (isCorrect) {
+        setScore((prev) => prev + 100); // 100 points per guess
+      }
     }
 
-    if (isCorrect && isHost) {
-      setTimeout(startNextTurn, 2000);
+    if (isCorrect) {
+      // Small confetti-like effect or sound could go here
+      const audio = new Audio("/BattleshipSunk.mp3"); // Using existing sound for now or silent
+      audio.volume = 0.2;
+      audio.play().catch(() => {});
     }
 
     setMyGuess("");
@@ -554,111 +566,170 @@ export default function DrawItGame() {
 
   return (
     <div className="flex flex-col gap-6 max-w-7xl mx-auto px-4 py-4 h-full min-h-[800px]">
-      <div className="flex justify-between items-center gap-4 bg-white/5 backdrop-blur-md p-4 rounded-2xl border border-white/10">
-        <div className="flex items-center gap-4">
-          <div className="h-10 w-10 bg-nexus-violet/20 rounded-xl flex items-center justify-center text-xl">
-            {isMyTurn ? "🎨" : "🕵️"}
-          </div>
-          <div>
-            <h3 className="text-lg font-black text-white uppercase italic leading-none mb-1">
-              {isMyTurn
-                ? "Your Turn to Draw"
-                : `${drawer || "Someone"} is Drawing`}
+      {/* Game Area */}
+      <div className="w-full flex flex-col lg:flex-row gap-8 items-start max-w-7xl mx-auto">
+        {/* Scoreboard Sidebar */}
+        <div className="w-full lg:w-64 bg-white/5 border border-white/10 rounded-[2rem] p-6 flex flex-col gap-6 backdrop-blur-md shrink-0">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-black text-gray-500 uppercase tracking-widest">
+              PLAYERS
             </h3>
-            <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">
-              Round: Mixed • Time: {timeLeft}s
-            </p>
+            <span className="text-[10px] text-nexus-blue font-bold px-2 py-0.5 bg-nexus-blue/10 rounded-full border border-nexus-blue/20">
+              {players.length}/8
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            {players.map((p) => {
+              const hasGuessed = guesses.some((g) => g.u === p.username && g.c);
+              const isDrawing = drawer === p.username;
+
+              return (
+                <div
+                  key={p.username}
+                  className={`
+                    flex items-center justify-between p-3 rounded-xl border transition-all
+                    ${
+                      isDrawing
+                        ? "bg-nexus-blue/10 border-nexus-blue/40"
+                        : "bg-black/20 border-white/5"
+                    }
+                  `}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="relative">
+                      <div
+                        className={`h-8 w-8 rounded-full flex items-center justify-center text-sm font-black italic
+                        ${
+                          isDrawing
+                            ? "bg-nexus-blue text-white"
+                            : "bg-white/5 text-gray-400"
+                        }
+                      `}
+                      >
+                        {p.username[0].toUpperCase()}
+                      </div>
+                      {hasGuessed && (
+                        <div className="absolute -top-1 -right-1 h-4 w-4 bg-nexus-green rounded-full flex items-center justify-center text-[10px] text-white shadow-lg">
+                          ✓
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <div className="text-xs font-black text-white italic truncate max-w-[100px]">
+                        {p.username}
+                      </div>
+                      <div className="text-[10px] text-gray-500 font-bold">
+                        {p.score} PTS
+                      </div>
+                    </div>
+                  </div>
+                  {isDrawing && (
+                    <span className="text-[10px] animate-pulse">🎨</span>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        {isMyTurn && currentWord && (
-          <div className="bg-white/10 px-6 py-2 rounded-xl border border-nexus-cyan/30 flex flex-col items-center">
-            <span className="text-[10px] text-nexus-cyan font-black uppercase tracking-widest">
-              SECRET WORD
-            </span>
-            <span className="text-xl font-black text-white uppercase italic tracking-widest">
-              {currentWord.word}
-            </span>
-          </div>
-        )}
+        {/* Canvas & Chat */}
+        <div className="flex-1 flex flex-col gap-6 min-w-0">
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center justify-between px-6 py-3 bg-white/5 rounded-2xl border border-white/10">
+              <div className="flex items-center gap-3">
+                <div className="text-nexus-blue text-lg font-black italic animate-pulse">
+                  {timeLeft}s
+                </div>
+                <div className="h-4 w-px bg-white/10" />
+                <div className="text-xs font-bold text-gray-400 uppercase tracking-widest">
+                  {isMyTurn
+                    ? "YOUR TURN TO DRAW"
+                    : `${drawer || "Someone"} is drawing`}
+                </div>
+              </div>
 
-        <div className="hidden md:flex items-center gap-2">
-          {players.slice(0, 3).map((p) => (
-            <div
-              key={p.username}
-              className="h-8 w-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-[10px] font-black text-gray-400"
-              title={p.username}
-            >
-              {p.username[0]}
+              {isMyTurn && currentWord && (
+                <div className="px-6 py-1.5 bg-nexus-blue rounded-full text-white text-xs font-black uppercase tracking-[0.2em] shadow-[0_0_20px_rgba(0,100,255,0.4)]">
+                  {currentWord.word}
+                </div>
+              )}
+
+              {!isMyTurn && currentWord && (
+                <div className="flex gap-2">
+                  {currentWord.word.split("").map((char, i) => (
+                    <div
+                      key={i}
+                      className="w-4 border-b-2 border-white/20 text-center text-xs font-black text-white"
+                    >
+                      {guesses.some((g) => g.u === username && g.c) ? char : ""}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-          ))}
-          {players.length > 3 && (
-            <div className="text-[10px] font-black text-gray-600">
-              +{players.length - 3} More
+
+            <DrawingCanvas
+              isDrawer={isMyTurn}
+              onDraw={(path) => {
+                if (currentRoom && roomChannelRef.current) {
+                  roomChannelRef.current.send({
+                    type: "broadcast",
+                    event: "draw",
+                    payload: path,
+                  });
+                }
+              }}
+              remotePath={remotePath}
+              clearTrigger={clearTrigger}
+            />
+          </div>
+
+          {/* Input Area */}
+          {!isMyTurn && (
+            <div className="relative group">
+              <input
+                type="text"
+                placeholder="Type your guess here..."
+                value={myGuess}
+                onChange={(e) => setMyGuess(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && submitGuess(e)}
+                disabled={guesses.some((g) => g.u === username && g.c)}
+                className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 text-white font-black placeholder:text-gray-600 focus:outline-none focus:border-nexus-blue transition-all uppercase tracking-widest"
+              />
+              <div className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-black text-gray-600 uppercase tracking-widest group-focus-within:text-nexus-blue transition-colors">
+                Press Enter
+              </div>
             </div>
           )}
         </div>
-      </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 flex-1">
-        <div className="xl:col-span-1 flex flex-col h-[650px] bg-white/5 border border-white/10 rounded-3xl overflow-hidden shadow-2xl">
-          <div className="p-4 border-b border-white/10 bg-white/5">
-            <h4 className="text-xs font-black text-gray-500 uppercase tracking-widest">
-              Live Guesses
-            </h4>
+        {/* Guess Log */}
+        <div className="w-full lg:w-72 h-[600px] bg-white/5 border border-white/10 rounded-[2rem] flex flex-col backdrop-blur-md overflow-hidden">
+          <div className="p-4 border-b border-white/5">
+            <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-widest">
+              GUESS LOG
+            </h3>
           </div>
-          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-2 scrollbar-hide">
             {guesses.map((g, i) => (
-              <div
+              <motion.div
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
                 key={i}
-                className={`flex flex-col ${
-                  g.c ? "items-center" : "items-start"
+                className={`p-2 rounded-xl text-xs font-black ${
+                  g.c
+                    ? "bg-nexus-green/10 text-nexus-green border border-nexus-green/20"
+                    : "text-gray-400"
                 }`}
               >
-                <div
-                  className={`p-3 rounded-2xl text-sm font-bold max-w-[90%] ${
-                    g.c
-                      ? "bg-green-500/20 border border-green-500/50 text-green-500 w-full text-center italic"
-                      : "bg-white/5 border border-white/5 text-gray-300"
-                  }`}
-                >
-                  {g.c ? `${g.u} GUESSED THE WORD!` : `${g.u}: ${g.t}`}
-                </div>
-              </div>
+                <span className="opacity-40">{g.u}:</span>{" "}
+                <span className="uppercase">
+                  {g.c ? "Guessed correctly!" : g.t}
+                </span>
+              </motion.div>
             ))}
           </div>
-          <form
-            onSubmit={submitGuess}
-            className="p-4 bg-white/5 border-t border-white/10"
-          >
-            <input
-              type="text"
-              disabled={isMyTurn}
-              placeholder={
-                isMyTurn ? "Drawer cannot guess" : "Type your guess..."
-              }
-              value={myGuess}
-              onChange={(e) => setMyGuess(e.target.value)}
-              className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white font-bold focus:outline-none focus:border-nexus-cyan transition-all"
-            />
-          </form>
-        </div>
-
-        <div className="xl:col-span-3 flex flex-col gap-6">
-          <DrawingCanvas
-            isDrawer={isMyTurn}
-            onDraw={(path) => {
-              if (currentRoom && roomChannelRef.current) {
-                roomChannelRef.current.send({
-                  type: "broadcast",
-                  event: "draw",
-                  payload: path,
-                });
-              }
-            }}
-            remotePath={remotePath}
-            clearTrigger={clearTrigger}
-          />
         </div>
       </div>
 
@@ -686,6 +757,7 @@ export default function DrawItGame() {
           </div>
         )}
       </AnimatePresence>
+
       <button
         onClick={() => {
           if (window.confirm("Abandon match?")) confirmLeave();
