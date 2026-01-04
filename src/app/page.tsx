@@ -10,14 +10,16 @@ export default function Home() {
     hangman: 0,
     wordle: 0,
     connectfour: 0,
+    battleships: 0,
   });
 
   useEffect(() => {
     const channels = [
-      { id: "tictactoe-global", key: "tictactoe" },
-      { id: "hangman-global", key: "hangman" },
+      { id: "tictactoe-presence", key: "tictactoe" },
+      { id: "hangman-presence", key: "hangman" },
       { id: "wordle-global", key: "wordle" },
-      { id: "connectfour-global", key: "connectfour" },
+      { id: "connectfour-presence", key: "connectfour" },
+      { id: "battleships-presence", key: "battleships" },
     ];
 
     const activeChannels = channels.map((c) => {
@@ -86,6 +88,15 @@ export default function Home() {
           gradient="bg-linear-to-br from-nexus-blue to-nexus-cyan"
           image="/ConnectFour.png"
           onlineCount={presence.connectfour}
+        />
+
+        <GameCard
+          title="Battleships"
+          description="Command your fleet in a tactical battle of wits. Scan the grid and sink your opponent to rule the seas!"
+          href="/games/battleships"
+          gradient="bg-linear-to-br from-blue-700 to-indigo-900"
+          image="/Battleships.png"
+          onlineCount={presence.battleships}
         />
       </div>
     </div>

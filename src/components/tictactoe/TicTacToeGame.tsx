@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { TicTacToeBoard } from "./TicTacToeBoard";
 import {
   getCPUMove,
@@ -36,6 +36,10 @@ export default function TicTacToeGame() {
   const [isSearching, setIsSearching] = useState(false);
   const [amIReady, setAmIReady] = useState(false);
   const [isOpponentReady, setIsOpponentReady] = useState(false);
+  const [seriesScore, setSeriesScore] = useState({ me: 0, opponent: 0 });
+  const [scoreCounted, setScoreCounted] = useState(false);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [opponentLeft, setOpponentLeft] = useState(false);
   const [supabaseMissing] = useState(() => {
     return (
       !process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -45,15 +49,17 @@ export default function TicTacToeGame() {
 
   // --- Functions (Declared early to avoid hoisting issues) ---
 
-  const applyMove = useCallback((index: number, player: Player) => {
-    setBoard((prev) => {
-      const next = [...prev];
-      next[index] = player;
+  const applyMove = useCallback(
+    (index: number, player: Player) => {
+      setBoard((prev) => {
+        const next = [...prev];
+        next[index] = player;
 
-      // Calculate winner immediately to avoid cascading renders in useEffect
-      const result = checkWinner(next);
-      if (result) {
-        setWinner(result);
+        // Calculate winner immediately to avoid cascading renders in useEffect
+        const result = checkWinner(next);
+        if (result) {
+          setWinner(result);
+        }
         if (result !== "Draw") {
           const WINNING_COMBINATIONS = [
             [0, 1, 2],
@@ -70,12 +76,13 @@ export default function TicTacToeGame() {
           );
           if (line) setWinningLine(line);
         }
-      }
 
-      return next;
-    });
-    setIsXNext(player === "O");
-  }, []);
+        return next;
+      });
+      setIsXNext(!isXNext);
+    },
+    [isXNext]
+  );
 
   const resetGameLocally = useCallback(() => {
     setBoard(Array(9).fill(null));
@@ -84,6 +91,8 @@ export default function TicTacToeGame() {
     setWinningLine(null);
     setAmIReady(false);
     setIsOpponentReady(false);
+    setScoreCounted(false);
+    setOpponentLeft(false);
   }, []);
 
   const resetGame = useCallback(() => {
@@ -145,25 +154,25 @@ export default function TicTacToeGame() {
   useEffect(() => {
     if (supabaseMissing) return;
 
-    const channel = supabase.channel("tictactoe-global", {
+    const channel = supabase.channel("tictactoe-presence", {
       config: { presence: { key: username || "anonymous" } },
     });
-
     channel
-      .on("presence", { event: "sync" }, () => {
-        const state = channel.presenceState();
-        setOnlinePlayers(Object.keys(state).length);
-      })
+      .on("presence", { event: "sync" }, () =>
+        setOnlinePlayers(Object.keys(channel.presenceState()).length)
+      )
       .subscribe(async (status) => {
         if (status === "SUBSCRIBED") {
-          await channel.track({ online_at: new Date().toISOString() });
+          await channel.track({
+            online_at: new Date().toISOString(),
+            isSearching: isSearching,
+          });
         }
       });
-
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [supabaseMissing, username]);
+  }, [supabaseMissing, username, isSearching, gameId]);
 
   // Matchmaking logic
   useEffect(() => {
@@ -181,20 +190,23 @@ export default function TicTacToeGame() {
         }
       })
       .on("broadcast", { event: "search" }, ({ payload }) => {
-        if (payload.username !== username && !gameId) {
-          const newGameId = payload.channelId;
-          setGameId(newGameId);
-          setMySymbol("X");
+        // Only respond if I am also searching
+        if (payload.username !== username && isSearching) {
+          const id = payload.channelId;
+          setGameId(id);
+          const mySym: Player = Math.random() > 0.5 ? "X" : "O";
+          setMySymbol(mySym);
           setOpponentName(payload.username);
           setIsSearching(false);
-
+          setIsHub(false);
           matchmakingChannel.send({
             type: "broadcast",
             event: "match",
             payload: {
-              gameId: newGameId,
+              gameId: id,
               opponent: payload.username,
               inviter: username,
+              inviterSymbol: mySym === "X" ? "O" : "X",
             },
           });
         }
@@ -213,7 +225,7 @@ export default function TicTacToeGame() {
     return () => {
       supabase.removeChannel(matchmakingChannel);
     };
-  }, [mode, isHub, supabaseMissing, gameId, username]);
+  }, [mode, isHub, supabaseMissing, gameId, username, isSearching]);
 
   // Moves listener
   useEffect(() => {
@@ -234,6 +246,9 @@ export default function TicTacToeGame() {
           setIsOpponentReady(true);
         }
       })
+      .on("broadcast", { event: "player_left" }, () => {
+        setOpponentLeft(true);
+      })
       .subscribe();
 
     return () => {
@@ -247,6 +262,67 @@ export default function TicTacToeGame() {
     applyMove,
     resetGameLocally,
   ]);
+
+  // Handle cross-page disconnects
+  const disconnectRef = useRef({ gameId, mode, username });
+  useEffect(() => {
+    disconnectRef.current = { gameId, mode, username };
+  }, [gameId, mode, username]);
+
+  useEffect(() => {
+    const handleDisconnect = () => {
+      const { gameId: id, mode: m, username: u } = disconnectRef.current;
+      if (id && m === "ONLINE" && !supabaseMissing) {
+        supabase.channel(id).send({
+          type: "broadcast",
+          event: "player_left",
+          payload: { username: u },
+        });
+      }
+    };
+
+    window.addEventListener("beforeunload", handleDisconnect);
+    return () => {
+      window.removeEventListener("beforeunload", handleDisconnect);
+      handleDisconnect();
+    };
+  }, [supabaseMissing]);
+
+  // Score Tracking for TicTacToe
+  useEffect(() => {
+    if (mode === "ONLINE" && winner && !scoreCounted) {
+      const timer = setTimeout(() => {
+        setScoreCounted(true);
+        const isMeWinner = winner === mySymbol;
+        if (isMeWinner) {
+          setSeriesScore((prev) => ({ ...prev, me: prev.me + 1 }));
+        } else if (winner !== "Draw") {
+          setSeriesScore((prev) => ({
+            ...prev,
+            opponent: prev.opponent + 1,
+          }));
+        }
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [winner, mode, mySymbol, scoreCounted]);
+
+  const confirmLeave = () => {
+    if (gameId && mode === "ONLINE" && !supabaseMissing) {
+      supabase.channel(gameId).send({
+        type: "broadcast",
+        event: "player_left",
+        payload: { username },
+      });
+    }
+    setIsHub(true);
+    setMode(null);
+    setGameId(null);
+    setIsSearching(false);
+    resetGameLocally();
+    setSeriesScore({ me: 0, opponent: 0 });
+    setShowLeaveConfirm(false);
+  };
 
   // Handle mutual rematch
   useEffect(() => {
@@ -427,11 +503,14 @@ export default function TicTacToeGame() {
       <div className="w-full flex justify-between items-center">
         <button
           onClick={() => {
-            setIsHub(true);
-            setGameId(null);
-            setMode(null);
+            if (mode === "ONLINE") setShowLeaveConfirm(true);
+            else {
+              setIsHub(true);
+              setMode(null);
+              resetGameLocally();
+            }
           }}
-          className="flex items-center text-nexus-blue hover:text-nexus-cyan transition-colors"
+          className="flex items-center text-gray-500 hover:text-white transition-colors text-sm font-bold"
         >
           <svg
             className="w-5 h-5 mr-2"
@@ -448,6 +527,40 @@ export default function TicTacToeGame() {
           </svg>
           Back to Lobby
         </button>
+
+        {mode === "ONLINE" && (
+          <div className="flex flex-col items-center">
+            <div className="flex items-center gap-4 bg-white/5 px-6 py-2 rounded-2xl border border-white/10 shadow-xl backdrop-blur-md">
+              <div className="flex flex-col items-center">
+                <span className="text-[10px] text-gray-500 font-black uppercase tracking-widest">
+                  YOU
+                </span>
+                <span className="text-xl font-black text-nexus-cyan italic">
+                  {seriesScore.me}
+                </span>
+              </div>
+              <div className="h-8 w-px bg-white/10" />
+              <div className="text-xs font-black text-white/20 italic tracking-tighter uppercase">
+                SERIES
+              </div>
+              <div className="h-8 w-px bg-white/10" />
+              <div className="flex flex-col items-center">
+                <span className="text-[10px] text-gray-500 font-black uppercase tracking-widest">
+                  {opponentName || "OPP"}
+                </span>
+                <span className="text-xl font-black text-nexus-violet italic">
+                  {seriesScore.opponent}
+                </span>
+              </div>
+            </div>
+            {opponentLeft && (
+              <span className="text-[10px] text-red-500 font-bold uppercase mt-1 animate-pulse tracking-widest">
+                Opponent Disconnected!
+              </span>
+            )}
+          </div>
+        )}
+
         <div className="px-4 py-1 rounded-full bg-white/5 border border-white/10 text-xs font-bold text-gray-400">
           Mode: <span className="text-nexus-cyan">{mode}</span>
         </div>
@@ -455,6 +568,33 @@ export default function TicTacToeGame() {
 
       <div className="bg-nexus-dark/50 p-6 sm:p-12 rounded-3xl border border-white/5 flex flex-col items-center gap-8 w-full shadow-2xl relative overflow-hidden">
         <AnimatePresence>
+          {opponentLeft && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/80 backdrop-blur-md p-8 text-center"
+            >
+              <div className="bg-white/5 border border-white/10 p-12 rounded-3xl flex flex-col items-center gap-6 shadow-2xl">
+                <div className="text-6xl animate-bounce">📡</div>
+                <div className="text-center space-y-2">
+                  <h3 className="text-2xl font-black text-white italic uppercase">
+                    Connection Lost
+                  </h3>
+                  <p className="text-gray-400 text-sm font-bold uppercase tracking-widest">
+                    Your opponent has abandoned the game
+                  </p>
+                </div>
+                <button
+                  onClick={confirmLeave}
+                  className="px-8 py-3 bg-red-500 text-white font-black rounded-xl hover:bg-red-600 transition-colors uppercase text-sm"
+                >
+                  Return to Hub
+                </button>
+              </div>
+            </motion.div>
+          )}
+
           {supabaseMissing && mode === "ONLINE" && (
             <motion.div
               initial={{ opacity: 0 }}
@@ -546,6 +686,77 @@ export default function TicTacToeGame() {
                   {opponentName} is ready for a rematch!
                 </p>
               )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Leave Confirmation & Opponent Left Modals */}
+        <AnimatePresence>
+          {showLeaveConfirm && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+            >
+              <motion.div
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                className="bg-nexus-dark border border-white/10 p-8 rounded-[2rem] max-w-sm w-full text-center shadow-2xl"
+              >
+                <h3 className="text-2xl font-black text-white mb-4 italic">
+                  ABANDON GAME?
+                </h3>
+                <p className="text-gray-400 text-sm mb-8 font-medium">
+                  You will lose your series score and disconnect from your
+                  opponent.
+                </p>
+                <div className="flex flex-col gap-3">
+                  <button
+                    onClick={confirmLeave}
+                    className="w-full py-4 bg-red-500 text-white font-black rounded-xl hover:bg-red-600 transition-colors uppercase tracking-widest"
+                  >
+                    Yes, Finalize Leave
+                  </button>
+                  <button
+                    onClick={() => setShowLeaveConfirm(false)}
+                    className="w-full py-4 bg-white/5 text-white font-black rounded-xl border border-white/10 hover:bg-white/10 transition-colors uppercase tracking-widest"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+
+          {opponentLeft && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+            >
+              <motion.div
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                className="bg-nexus-dark border border-nexus-violet/30 p-8 rounded-[2rem] max-w-sm w-full text-center shadow-2xl"
+              >
+                <div className="h-16 w-16 bg-nexus-violet/20 rounded-full flex items-center justify-center mx-auto mb-6 text-nexus-violet italic font-black text-2xl">
+                  !
+                </div>
+                <h3 className="text-2xl font-black text-white mb-4 italic uppercase tracking-tighter">
+                  Opponent Left
+                </h3>
+                <p className="text-gray-400 text-sm mb-8 font-medium">
+                  {opponentName} has abandoned the match.
+                </p>
+                <button
+                  onClick={confirmLeave}
+                  className="w-full py-4 bg-nexus-violet text-white font-black rounded-xl hover:scale-105 transition-transform uppercase tracking-widest leading-none"
+                >
+                  Return to Base
+                </button>
+              </motion.div>
             </motion.div>
           )}
         </AnimatePresence>

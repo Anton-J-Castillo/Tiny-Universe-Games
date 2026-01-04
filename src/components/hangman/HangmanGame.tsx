@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { HangmanDrawing } from "./HangmanDrawing";
 import { WordDisplay } from "./WordDisplay";
 import { Keyboard } from "./Keyboard";
@@ -283,6 +283,10 @@ export default function HangmanGame() {
   const [opponentName, setOpponentName] = useState("");
   const [amIReady, setAmIReady] = useState(false);
   const [isOpponentReady, setIsOpponentReady] = useState(false);
+  const [seriesScore, setSeriesScore] = useState({ me: 0, opponent: 0 });
+  const [scoreCounted, setScoreCounted] = useState(false);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [opponentLeft, setOpponentLeft] = useState(false);
 
   const [currentWord, setCurrentWord] = useState<WordItem>(() => {
     return WORDS[Math.floor(Math.random() * WORDS.length)];
@@ -290,7 +294,7 @@ export default function HangmanGame() {
 
   const [guessedLetters, setGuessedLetters] = useState<string[]>([]);
   const [customWord, setCustomWord] = useState("");
-  const [customCategory, setCustomCategory] = useState("Custom Word");
+  const [customCategory, setCustomCategory] = useState("");
   const [isMakerReady, setIsMakerReady] = useState(false);
 
   const supabaseMissing =
@@ -349,6 +353,8 @@ export default function HangmanGame() {
     setCustomCategory("Custom Word");
     setAmIReady(false);
     setIsOpponentReady(false);
+    setScoreCounted(false);
+    setOpponentLeft(false);
     if (mode === "SOLO") {
       setCurrentWord(WORDS[Math.floor(Math.random() * WORDS.length)]);
     }
@@ -362,13 +368,11 @@ export default function HangmanGame() {
 
     if (gameId && mode === "ONLINE" && !supabaseMissing) {
       setAmIReady(true);
-      supabase
-        .channel(gameId)
-        .send({
-          type: "broadcast",
-          event: "rematch_ready",
-          payload: { username },
-        });
+      supabase.channel(gameId).send({
+        type: "broadcast",
+        event: "rematch_ready",
+        payload: { username },
+      });
     }
   }, [gameId, mode, resetGameLocally, supabaseMissing, username]);
 
@@ -378,25 +382,33 @@ export default function HangmanGame() {
   useEffect(() => {
     if (supabaseMissing) return;
 
-    const channel = supabase.channel("hangman-global", {
+    const channel = supabase.channel("hangman-presence", {
       config: { presence: { key: username || "anonymous" } },
     });
-
     channel
-      .on("presence", { event: "sync" }, () => {
-        const state = channel.presenceState();
-        setOnlinePlayers(Object.keys(state).length);
-      })
+      .on("presence", { event: "sync" }, () =>
+        setOnlinePlayers(Object.keys(channel.presenceState()).length)
+      )
       .subscribe(async (status) => {
         if (status === "SUBSCRIBED") {
-          await channel.track({ online_at: new Date().toISOString() });
+          await channel.track({
+            online_at: new Date().toISOString(),
+            isSearching: isSearching,
+          });
         }
       });
-
     return () => {
-      supabase.removeChannel(channel);
+      channel.unsubscribe();
     };
-  }, [supabaseMissing, username]);
+  }, [
+    mode,
+    gameId,
+    supabaseMissing,
+    resetGameLocally,
+    username,
+    isHub,
+    isSearching,
+  ]);
 
   // Online Listeners
   useEffect(() => {
@@ -420,12 +432,24 @@ export default function HangmanGame() {
           setIsOpponentReady(true);
         }
       })
+      .on("broadcast", { event: "player_left" }, () => {
+        setOpponentLeft(true);
+      })
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      channel.unsubscribe();
     };
-  }, [mode, gameId, supabaseMissing, resetGameLocally, username]);
+  }, [
+    mode,
+    gameId,
+    supabaseMissing,
+    resetGameLocally,
+    username,
+    isHub,
+    isSearching,
+    myRole,
+  ]);
 
   // Handle mutual rematch & ROLE SWAP
   useEffect(() => {
@@ -440,6 +464,53 @@ export default function HangmanGame() {
     }
   }, [amIReady, isOpponentReady, resetGameLocally, mode]);
 
+  // Score Tracking for Hangman
+  useEffect(() => {
+    if (mode === "ONLINE" && !scoreCounted) {
+      if (isWinner || isLoser) {
+        const timer = setTimeout(() => {
+          setScoreCounted(true);
+          if (isWinner) {
+            if (myRole === "guesser") {
+              setSeriesScore((prev) => ({ ...prev, me: prev.me + 1 }));
+            } else {
+              setSeriesScore((prev) => ({
+                ...prev,
+                opponent: prev.opponent + 1,
+              }));
+            }
+          } else if (isLoser) {
+            if (myRole === "maker") {
+              setSeriesScore((prev) => ({ ...prev, me: prev.me + 1 }));
+            } else {
+              setSeriesScore((prev) => ({
+                ...prev,
+                opponent: prev.opponent + 1,
+              }));
+            }
+          }
+        }, 0);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [isWinner, isLoser, mode, myRole, scoreCounted]);
+
+  const confirmLeave = () => {
+    if (gameId && mode === "ONLINE" && !supabaseMissing) {
+      supabase.channel(gameId).send({
+        type: "broadcast",
+        event: "player_left",
+        payload: { username },
+      });
+    }
+    setIsHub(true);
+    setMode(null);
+    setGameId(null);
+    resetGameLocally();
+    setSeriesScore({ me: 0, opponent: 0 });
+    setShowLeaveConfirm(false);
+  };
+
   // Matchmaking
   useEffect(() => {
     if (mode !== "ONLINE" || isHub || supabaseMissing || !!gameId) return;
@@ -450,26 +521,30 @@ export default function HangmanGame() {
       .on("broadcast", { event: "match" }, ({ payload }) => {
         if (payload.opponent === username && !gameId) {
           setGameId(payload.gameId);
-          setMyRole("guesser");
+          setMyRole(payload.inviterRole);
           setOpponentName(payload.inviter);
           setIsSearching(false);
         }
       })
       .on("broadcast", { event: "search" }, ({ payload }) => {
-        if (payload.username !== username && !gameId) {
-          const newGameId = payload.channelId;
-          setGameId(newGameId);
-          setMyRole("maker");
+        // Only respond if I am also searching
+        if (payload.username !== username && isSearching) {
+          const id = payload.channelId;
+          setGameId(id);
+          const myRoleAssigned: "maker" | "guesser" =
+            Math.random() > 0.5 ? "maker" : "guesser";
+          setMyRole(myRoleAssigned);
           setOpponentName(payload.username);
           setIsSearching(false);
-
+          setIsHub(false);
           matchmakingChannel.send({
             type: "broadcast",
             event: "match",
             payload: {
-              gameId: newGameId,
+              gameId: id,
               opponent: payload.username,
               inviter: username,
+              inviterRole: myRoleAssigned === "maker" ? "guesser" : "maker",
             },
           });
         }
@@ -478,7 +553,7 @@ export default function HangmanGame() {
         if (status === "SUBSCRIBED" && isSearching) {
           const channelId = `hangman-${Math.random()
             .toString(36)
-            .substr(2, 9)}`;
+            .slice(2, 11)}`;
           matchmakingChannel.send({
             type: "broadcast",
             event: "search",
@@ -491,6 +566,31 @@ export default function HangmanGame() {
       supabase.removeChannel(matchmakingChannel);
     };
   }, [mode, isHub, isSearching, gameId, supabaseMissing, username]);
+
+  // Handle cross-page disconnects
+  const disconnectRef = useRef({ gameId, mode, username });
+  useEffect(() => {
+    disconnectRef.current = { gameId, mode, username };
+  }, [gameId, mode, username]);
+
+  useEffect(() => {
+    const handleDisconnect = () => {
+      const { gameId: id, mode: m, username: u } = disconnectRef.current;
+      if (id && m === "ONLINE" && !supabaseMissing) {
+        supabase.channel(id).send({
+          type: "broadcast",
+          event: "player_left",
+          payload: { username: u },
+        });
+      }
+    };
+
+    window.addEventListener("beforeunload", handleDisconnect);
+    return () => {
+      window.removeEventListener("beforeunload", handleDisconnect);
+      handleDisconnect();
+    };
+  }, [supabaseMissing, gameId, mode, username]);
 
   // Keyboard support for solo/online-guesser
   useEffect(() => {
@@ -582,10 +682,12 @@ export default function HangmanGame() {
       <div className="w-full flex justify-between items-center">
         <button
           onClick={() => {
-            setIsHub(true);
-            setMode(null);
-            setGameId(null);
-            setIsSearching(false);
+            if (mode === "ONLINE") setShowLeaveConfirm(true);
+            else {
+              setIsHub(true);
+              setMode(null);
+              resetGameLocally();
+            }
           }}
           className="flex items-center text-gray-500 hover:text-white transition-colors text-sm font-bold"
         >
@@ -605,9 +707,42 @@ export default function HangmanGame() {
           Leave Game
         </button>
 
+        {mode === "ONLINE" && (
+          <div className="flex items-center gap-4 bg-white/5 px-6 py-2 rounded-2xl border border-white/10 shadow-xl backdrop-blur-md">
+            <div className="flex flex-col items-center">
+              <span className="text-[10px] text-gray-500 font-black uppercase tracking-widest">
+                YOU
+              </span>
+              <span className="text-xl font-black text-nexus-cyan italic">
+                {seriesScore.me}
+              </span>
+            </div>
+            <div className="h-8 w-px bg-white/10" />
+            <div className="text-xs font-black text-white/20 italic tracking-tighter uppercase">
+              SERIES
+            </div>
+            <div className="h-8 w-px bg-white/10" />
+            <div className="flex flex-col items-center">
+              <span className="text-[10px] text-gray-500 font-black uppercase tracking-widest">
+                {opponentName || "OPP"}
+              </span>
+              <span className="text-xl font-black text-nexus-violet italic">
+                {seriesScore.opponent}
+              </span>
+            </div>
+          </div>
+        )}
+
         {mode === "ONLINE" ? (
-          <div className="text-xs font-black text-nexus-violet bg-nexus-violet/10 px-4 py-1.5 rounded-full border border-nexus-violet/30 uppercase tracking-widest">
-            Opponent: {opponentName || "Connecting..."}
+          <div className="flex flex-col items-end">
+            <div className="text-xs font-black text-nexus-violet bg-nexus-violet/10 px-4 py-1.5 rounded-full border border-nexus-violet/30 uppercase tracking-widest">
+              Opponent: {opponentName || "Connecting..."}
+            </div>
+            {opponentLeft && (
+              <span className="text-[10px] text-red-500 font-bold uppercase mt-1 animate-pulse">
+                Opponent Disconnected!
+              </span>
+            )}
           </div>
         ) : (
           <div className="flex items-center gap-2 text-[10px] font-black text-nexus-cyan uppercase tracking-widest bg-nexus-cyan/5 px-3 py-1.5 rounded-full border border-nexus-cyan/20">
@@ -618,6 +753,35 @@ export default function HangmanGame() {
       </div>
 
       <div className="bg-nexus-dark/50 p-6 sm:p-10 rounded-3xl border border-white/5 flex flex-col items-center gap-8 w-full shadow-2xl relative overflow-hidden">
+        <AnimatePresence>
+          {opponentLeft && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/80 backdrop-blur-md p-8 text-center"
+            >
+              <div className="bg-white/5 border border-white/10 p-12 rounded-3xl flex flex-col items-center gap-6 shadow-2xl">
+                <div className="text-6xl animate-bounce">📡</div>
+                <div className="text-center space-y-2">
+                  <h3 className="text-2xl font-black text-white italic uppercase">
+                    Connection Lost
+                  </h3>
+                  <p className="text-gray-400 text-sm font-bold uppercase tracking-widest">
+                    Your opponent has abandoned the game
+                  </p>
+                </div>
+                <button
+                  onClick={confirmLeave}
+                  className="px-8 py-3 bg-red-500 text-white font-black rounded-xl hover:bg-red-600 transition-colors uppercase text-sm"
+                >
+                  Return to Hub
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* PvP Word Choice View for Maker */}
         {mode === "ONLINE" && myRole === "maker" && !isMakerReady && (
           <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/90 backdrop-blur-xl p-8 text-center animate-in zoom-in duration-300">
@@ -681,19 +845,18 @@ export default function HangmanGame() {
               exit={{ opacity: 0 }}
               className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/90 backdrop-blur-2xl p-8 text-center"
             >
-              <div
-                className={`text-5xl sm:text-7xl font-black mb-6 italic tracking-tighter ${
-                  isWinner ? "text-green-500" : "text-red-500"
+              <h2
+                className={`text-4xl sm:text-6xl font-black mb-2 italic tracking-tighter ${
+                  isWinner ? "text-nexus-cyan" : "text-red-500"
                 }`}
               >
-                {isWinner ? "VICTORY!" : "DEFEATED"}
-              </div>
-
-              <div className="mb-10 p-6 rounded-2xl bg-white/5 border border-white/5 w-full max-w-xs">
-                <p className="text-gray-500 text-[10px] font-black uppercase tracking-[0.2em] mb-2">
-                  The Word Was
+                {isWinner ? "MISSION SUCCESS" : "MISSION FAILED"}
+              </h2>
+              <div className="bg-white/5 border border-white/10 px-6 py-4 rounded-2xl mb-8 max-w-full">
+                <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest mb-1">
+                  Target Word
                 </p>
-                <p className="text-3xl font-black text-white uppercase tracking-widest">
+                <p className="text-2xl sm:text-4xl font-black text-white tracking-[0.2em] uppercase break-all">
                   {currentWord.word}
                 </p>
               </div>
@@ -724,6 +887,88 @@ export default function HangmanGame() {
           )}
         </AnimatePresence>
 
+        {/* Leave Confirmation & Opponent Left Modals */}
+        <AnimatePresence>
+          {showLeaveConfirm && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+            >
+              <motion.div
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                className="bg-nexus-dark border border-white/10 p-8 rounded-[2rem] max-w-sm w-full text-center shadow-2xl"
+              >
+                <h3 className="text-2xl font-black text-white mb-4 italic">
+                  ABANDON GAME?
+                </h3>
+                <p className="text-gray-400 text-sm mb-8 font-medium">
+                  You will lose your series score and disconnect from your
+                  opponent.
+                </p>
+                <div className="flex flex-col gap-3">
+                  <button
+                    onClick={confirmLeave}
+                    className="w-full py-4 bg-red-500 text-white font-black rounded-xl hover:bg-red-600 transition-colors uppercase tracking-widest"
+                  >
+                    Yes, Finalize Leave
+                  </button>
+                  <button
+                    onClick={() => setShowLeaveConfirm(false)}
+                    className="w-full py-4 bg-white/5 text-white font-black rounded-xl border border-white/10 hover:bg-white/10 transition-colors uppercase tracking-widest"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+
+          {opponentLeft && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+            >
+              <motion.div
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                className="bg-nexus-dark border border-nexus-violet/30 p-8 rounded-[2rem] max-w-sm w-full text-center shadow-2xl"
+              >
+                <div className="h-16 w-16 bg-nexus-violet/20 rounded-full flex items-center justify-center mx-auto mb-6">
+                  <svg
+                    className="w-8 h-8 text-nexus-violet"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                    />
+                  </svg>
+                </div>
+                <h3 className="text-2xl font-black text-white mb-4 italic uppercase">
+                  Opponent Left
+                </h3>
+                <p className="text-gray-400 text-sm mb-8 font-medium">
+                  {opponentName} has abandoned the solar system.
+                </p>
+                <button
+                  onClick={confirmLeave}
+                  className="w-full py-4 bg-nexus-violet text-white font-black rounded-xl hover:scale-105 transition-transform uppercase tracking-widest"
+                >
+                  Return to Base
+                </button>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
         {/* Category Brackets */}
         <div className="flex gap-2 mb-4">
           <div className="px-4 py-1 rounded-full bg-nexus-cyan/10 border border-nexus-cyan/20 text-nexus-cyan text-[10px] font-black uppercase tracking-widest">
