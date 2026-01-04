@@ -568,15 +568,20 @@ export default function HangmanGame() {
   }, [mode, isHub, isSearching, gameId, supabaseMissing, username]);
 
   // Handle cross-page disconnects
-  const disconnectRef = useRef({ gameId, mode, username });
+  const disconnectRef = useRef({ gameId, mode, username, isHub });
   useEffect(() => {
-    disconnectRef.current = { gameId, mode, username };
-  }, [gameId, mode, username]);
+    disconnectRef.current = { gameId, mode, username, isHub };
+  }, [gameId, mode, username, isHub]);
 
   useEffect(() => {
     const handleDisconnect = () => {
-      const { gameId: id, mode: m, username: u } = disconnectRef.current;
-      if (id && m === "ONLINE" && !supabaseMissing) {
+      const {
+        gameId: id,
+        mode: m,
+        username: u,
+        isHub: ih,
+      } = disconnectRef.current;
+      if (id && m === "ONLINE" && !supabaseMissing && !ih) {
         supabase.channel(id).send({
           type: "broadcast",
           event: "player_left",
@@ -590,7 +595,7 @@ export default function HangmanGame() {
       window.removeEventListener("beforeunload", handleDisconnect);
       handleDisconnect();
     };
-  }, [supabaseMissing, gameId, mode, username]);
+  }, [supabaseMissing]);
 
   // Keyboard support for solo/online-guesser
   useEffect(() => {
@@ -738,11 +743,6 @@ export default function HangmanGame() {
             <div className="text-xs font-black text-nexus-violet bg-nexus-violet/10 px-4 py-1.5 rounded-full border border-nexus-violet/30 uppercase tracking-widest">
               Opponent: {opponentName || "Connecting..."}
             </div>
-            {opponentLeft && (
-              <span className="text-[10px] text-red-500 font-bold uppercase mt-1 animate-pulse">
-                Opponent Disconnected!
-              </span>
-            )}
           </div>
         ) : (
           <div className="flex items-center gap-2 text-[10px] font-black text-nexus-cyan uppercase tracking-widest bg-nexus-cyan/5 px-3 py-1.5 rounded-full border border-nexus-cyan/20">

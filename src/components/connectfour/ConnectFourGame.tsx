@@ -218,15 +218,20 @@ export default function ConnectFourGame() {
   }, [winner, mode, mySymbol, scoreCounted]);
 
   // Handle cross-page disconnects
-  const disconnectRef = useRef({ gameId, mode, username });
+  const disconnectRef = useRef({ gameId, mode, username, isHub });
   useEffect(() => {
-    disconnectRef.current = { gameId, mode, username };
-  }, [gameId, mode, username]);
+    disconnectRef.current = { gameId, mode, username, isHub };
+  }, [gameId, mode, username, isHub]);
 
   useEffect(() => {
     const handleDisconnect = () => {
-      const { gameId: id, mode: m, username: u } = disconnectRef.current;
-      if (id && m === "ONLINE" && !supabaseMissing) {
+      const {
+        gameId: id,
+        mode: m,
+        username: u,
+        isHub: ih,
+      } = disconnectRef.current;
+      if (id && m === "ONLINE" && !supabaseMissing && !ih) {
         supabase.channel(id).send({
           type: "broadcast",
           event: "player_left",
