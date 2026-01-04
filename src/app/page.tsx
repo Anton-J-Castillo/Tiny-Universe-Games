@@ -13,6 +13,7 @@ export default function Home() {
     battleships: 0,
     drawit: 0,
     ultimatettt: 0,
+    chess: 0,
   });
 
   useEffect(() => {
@@ -24,6 +25,7 @@ export default function Home() {
       { id: "battleships-presence", key: "battleships" },
       { id: "draw-it-lobby", key: "drawit" },
       { id: "ultimate-ttt-presence", key: "ultimatettt" },
+      { id: "chess-presence", key: "chess" },
     ];
 
     const activeChannels = channels.map((c) => {
@@ -119,6 +121,15 @@ export default function Home() {
           gradient="bg-linear-to-br from-nexus-blue to-nexus-violet"
           image="/Ultimate-TicTacToe.png"
           onlineCount={presence.ultimatettt}
+        />
+
+        <GameCard
+          title="Chess"
+          description="The Battle of Kings. Master the ultimate game of strategy and foresight in a beautiful universe setting."
+          href="/games/chess"
+          gradient="bg-linear-to-br from-gray-700 via-slate-800 to-black"
+          image="/Chess-Icon.png"
+          onlineCount={presence.chess}
         />
       </div>
     </div>
