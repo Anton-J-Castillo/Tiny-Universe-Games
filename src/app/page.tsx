@@ -14,6 +14,7 @@ export default function Home() {
     drawit: 0,
     ultimatettt: 0,
     chess: 0,
+    pool: 0,
   });
 
   useEffect(() => {
@@ -26,6 +27,7 @@ export default function Home() {
       { id: "draw-it-lobby", key: "drawit" },
       { id: "ultimate-ttt-presence", key: "ultimatettt" },
       { id: "chess-presence", key: "chess" },
+      { id: "pool-presence", key: "pool" },
     ];
 
     const activeChannels = channels.map((c) => {
@@ -130,6 +132,16 @@ export default function Home() {
           gradient="bg-linear-to-br from-gray-700 via-slate-800 to-black"
           image="/Chess-Icon.png"
           onlineCount={presence.chess}
+        />
+
+        <GameCard
+          title="8 Ball Pool"
+          description="Master the angles and command the cloth. A realistic, high-fidelity billiards experience for the Tiny Universe."
+          href="/games/pool"
+          gradient="bg-linear-to-br from-green-600 via-green-800 to-emerald-950"
+          image="/Pool-Icon.png"
+          onlineCount={presence.pool}
+          isComingSoon
         />
       </div>
     </div>

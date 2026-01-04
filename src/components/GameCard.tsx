@@ -16,6 +16,7 @@ interface GameCardProps {
   gradient: string;
   image?: string;
   onlineCount?: number;
+  isComingSoon?: boolean;
 }
 
 export default function GameCard({
@@ -25,9 +26,17 @@ export default function GameCard({
   gradient,
   image,
   onlineCount,
+  isComingSoon,
 }: GameCardProps) {
+  const CardWrapper = isComingSoon ? "div" : Link;
+
   return (
-    <Link href={href} className="group block h-full">
+    <CardWrapper
+      href={isComingSoon ? undefined : (href as any)}
+      className={`group block h-full ${
+        isComingSoon ? "cursor-not-allowed" : ""
+      }`}
+    >
       <Card className="relative h-full overflow-hidden border-border/50 bg-card/50 backdrop-blur-sm transition-all duration-300 hover:border-primary/50 hover:bg-card hover:shadow-2xl hover:shadow-primary/20 hover:-translate-y-1 flex flex-col">
         {/* Live Indicator */}
         {typeof onlineCount === "number" && (
@@ -56,6 +65,28 @@ export default function GameCard({
               priority
             />
             <div className="absolute inset-0 bg-linear-to-t from-nexus-dark to-transparent opacity-60" />
+            {isComingSoon && (
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/60 backdrop-blur-[2px]">
+                <div className="mb-2 rounded-full bg-white/10 p-4 border border-white/20">
+                  <svg
+                    className="h-8 w-8 text-white"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                    />
+                  </svg>
+                </div>
+                <span className="text-xl font-black tracking-tighter text-white uppercase italic">
+                  Coming Soon
+                </span>
+              </div>
+            )}
           </div>
         )}
 
@@ -73,28 +104,35 @@ export default function GameCard({
           </CardContent>
 
           <CardFooter className="mt-auto pb-6">
-            <div className="flex items-center text-sm font-semibold text-primary transition-colors group-hover:text-accent">
-              Play Now
-              <svg
-                className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M17 8l4 4m0 0l-4 4m4-4H3"
-                />
-              </svg>
+            <div
+              className={`flex items-center text-sm font-semibold transition-colors ${
+                isComingSoon
+                  ? "text-gray-500"
+                  : "text-primary group-hover:text-accent"
+              }`}
+            >
+              {isComingSoon ? "Locked" : "Play Now"}
+              {!isComingSoon && (
+                <svg
+                  className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M17 8l4 4m0 0l-4 4m4-4H3"
+                  />
+                </svg>
+              )}
             </div>
           </CardFooter>
         </div>
 
-        {/* Decorative Glow Orb */}
         <div className="absolute -right-12 -bottom-12 h-40 w-40 rounded-full bg-primary/20 blur-3xl transition-all duration-500 group-hover:bg-accent/20" />
       </Card>
-    </Link>
+    </CardWrapper>
   );
 }
