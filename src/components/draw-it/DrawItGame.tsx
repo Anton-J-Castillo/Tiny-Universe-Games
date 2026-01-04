@@ -1,0 +1,686 @@
+"use client";
+
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/components/auth/AuthContext";
+import DrawingCanvas from "./DrawingCanvas";
+import { DRAW_WORDS, DrawWord } from "@/lib/draw-it/words";
+
+type GamePhase = "HOME" | "LOBBY" | "PLAYING" | "RESULT";
+
+interface Player {
+  username: string;
+  score: number;
+  isHost: boolean;
+}
+
+interface DrawPath {
+  points: { x: number; y: number }[];
+  color: string;
+  width: number;
+  tool: "pencil" | "marker" | "eraser";
+}
+
+interface PresenceState {
+  username: string;
+  isHosting?: boolean;
+  room?: Room;
+  score?: number;
+}
+
+interface Room {
+  id: string;
+  name: string;
+  playerCount: number;
+  isPrivate: boolean;
+  host: string;
+  status: "LOBBY" | "PLAYING";
+}
+
+export default function DrawItGame() {
+  const { user } = useAuth();
+  const username = user?.email?.split("@")[0] || "Guest";
+
+  const [phase, setPhase] = useState<GamePhase>("HOME");
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [currentRoom, setCurrentRoom] = useState<Room | null>(null);
+  const [players, setPlayers] = useState<Player[]>([]);
+
+  // Game State
+  const [drawer, setDrawer] = useState<string | null>(null);
+  const [currentWord, setCurrentWord] = useState<DrawWord | null>(null);
+  const [remotePath, setRemotePath] = useState<DrawPath | null>(null);
+  const [clearTrigger, setClearTrigger] = useState(0);
+  const [timeLeft, setTimeLeft] = useState(0);
+  const [guesses, setGuesses] = useState<
+    { u: string; t: string; c: boolean }[]
+  >([]);
+  const [myGuess, setMyGuess] = useState("");
+  const [lastDrawers, setLastDrawers] = useState<string[]>([]);
+
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [roomName, setRoomName] = useState(`${username}'s Room`);
+  const [roomPass, setRoomPass] = useState("");
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [hostLeft, setHostLeft] = useState(false);
+
+  const supabaseMissing = !process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // --- ROOM LIST / LOBBY SYNC ---
+  useEffect(() => {
+    if (supabaseMissing || phase !== "HOME") return;
+
+    const channel = supabase.channel("draw-it-lobby");
+    channel
+      .on("presence", { event: "sync" }, () => {
+        const state = channel.presenceState();
+        const activeRooms: Room[] = [];
+
+        Object.entries(state).forEach(([, presence]) => {
+          (presence as unknown as PresenceState[]).forEach((p) => {
+            if (p.isHosting && p.room) {
+              activeRooms.push(p.room);
+            }
+          });
+        });
+        setRooms(activeRooms);
+      })
+      .subscribe();
+
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [supabaseMissing, phase]);
+
+  // --- TRACK MYSELF AS HOST IF APPLICABLE ---
+  useEffect(() => {
+    const isMeHost = players.find((p) => p.username === username)?.isHost;
+    if (supabaseMissing || !currentRoom || !isMeHost) return;
+
+    const channel = supabase.channel("draw-it-lobby");
+    channel.subscribe(async (status) => {
+      if (status === "SUBSCRIBED") {
+        await channel.track({
+          username,
+          isHosting: true,
+          room: {
+            ...currentRoom,
+            playerCount: players.length,
+            status: phase === "PLAYING" ? "PLAYING" : "LOBBY",
+          },
+        });
+      }
+    });
+
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [supabaseMissing, currentRoom, players, phase, username]);
+
+  // --- ROOM REALTIME ---
+  useEffect(() => {
+    if (supabaseMissing || !currentRoom) return;
+
+    const channel = supabase.channel(`draw-it-room-${currentRoom.id}`, {
+      config: { presence: { key: username } },
+    });
+
+    channel
+      .on("presence", { event: "sync" }, () => {
+        const state = channel.presenceState();
+        const pList: Player[] = Object.entries(state).map(([key, presence]) => {
+          const p = presence[0] as unknown as PresenceState;
+          return {
+            username: key,
+            score: p?.score || 0,
+            isHost: currentRoom ? key === currentRoom.host : false,
+          };
+        });
+        setPlayers(pList);
+      })
+      .on("broadcast", { event: "game_start" }, () => {
+        setPhase("PLAYING");
+        setHostLeft(false);
+      })
+      .on("broadcast", { event: "draw" }, ({ payload }) => {
+        if (payload.points.length === 0) {
+          setClearTrigger((prev) => prev + 1);
+        } else {
+          setRemotePath(payload);
+        }
+      })
+      .on("broadcast", { event: "guess" }, ({ payload }) => {
+        setGuesses((prev) => [...prev, payload]);
+      })
+      .on("broadcast", { event: "next_turn" }, ({ payload }) => {
+        setDrawer(payload.drawer);
+        setCurrentWord(payload.word);
+        setPhase("PLAYING");
+        setTimeLeft(payload.time);
+        setGuesses([]);
+        setClearTrigger((prev) => prev + 1);
+      })
+      .on("broadcast", { event: "host_left" }, () => {
+        setHostLeft(true);
+      })
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          await channel.track({ username, score: 0 });
+        }
+      });
+
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [supabaseMissing, currentRoom, phase, username]);
+
+  // --- HOST GAME LOOP ---
+  const isHost = currentRoom?.host === username;
+
+  const startNextTurn = useCallback(() => {
+    if (!isHost || !currentRoom) return;
+
+    // Pick next drawer
+    const availablePlayers = players.filter(
+      (p) => !lastDrawers.includes(p.username)
+    );
+    let nextDrawer;
+    let newLastDrawers = [...lastDrawers];
+
+    if (availablePlayers.length === 0) {
+      if (players.length === 0) return;
+      nextDrawer = players[Math.floor(Math.random() * players.length)].username;
+      newLastDrawers = [nextDrawer];
+    } else {
+      nextDrawer =
+        availablePlayers[Math.floor(Math.random() * availablePlayers.length)]
+          .username;
+      newLastDrawers.push(nextDrawer);
+    }
+
+    setLastDrawers(newLastDrawers);
+    const word = DRAW_WORDS[Math.floor(Math.random() * DRAW_WORDS.length)];
+
+    supabase.channel(`draw-it-room-${currentRoom.id}`).send({
+      type: "broadcast",
+      event: "next_turn",
+      payload: { drawer: nextDrawer, word, time: 60 },
+    });
+  }, [isHost, currentRoom, players, lastDrawers]);
+
+  useEffect(() => {
+    if (phase === "PLAYING" && timeLeft > 0) {
+      timerRef.current = setInterval(() => {
+        setTimeLeft((prev) => prev - 1);
+      }, 1000);
+    } else if (timeLeft === 0 && phase === "PLAYING" && isHost) {
+      const timer = setTimeout(() => {
+        startNextTurn();
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+    return () => {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [phase, timeLeft, isHost, startNextTurn]);
+
+  // --- ACTIONS ---
+  const handleCreateRoom = () => {
+    const id = Math.random().toString(36).slice(2, 9);
+    const newRoom: Room = {
+      id,
+      name: roomName || `${username}'s Room`,
+      playerCount: 1,
+      isPrivate,
+      host: username,
+      status: "LOBBY",
+    };
+    setCurrentRoom(newRoom);
+    setPhase("LOBBY");
+    setShowCreateModal(false);
+  };
+
+  const joinRoom = (room: Room) => {
+    if (room.isPrivate) {
+      const pass = prompt("Enter room password:");
+      if (pass !== roomPass) {
+        alert("Wrong password!");
+        return;
+      }
+    }
+    setCurrentRoom(room);
+    setPhase("LOBBY");
+  };
+
+  const handleStartGame = () => {
+    if (!isHost || !currentRoom) return;
+    supabase.channel(`draw-it-room-${currentRoom.id}`).send({
+      type: "broadcast",
+      event: "game_start",
+    });
+    startNextTurn();
+  };
+
+  const submitGuess = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!myGuess.trim() || !currentRoom || !currentWord || drawer === username)
+      return;
+
+    const isCorrect =
+      myGuess.toLowerCase().trim() === currentWord.word.toLowerCase();
+
+    supabase.channel(`draw-it-room-${currentRoom.id}`).send({
+      type: "broadcast",
+      event: "guess",
+      payload: { u: username, t: myGuess, c: isCorrect },
+    });
+
+    if (isCorrect && isHost) {
+      setTimeout(startNextTurn, 2000);
+    }
+
+    setMyGuess("");
+  };
+
+  const confirmLeave = () => {
+    if (currentRoom && isHost) {
+      supabase.channel(`draw-it-room-${currentRoom.id}`).send({
+        type: "broadcast",
+        event: "host_left",
+      });
+    }
+    setPhase("HOME");
+    setCurrentRoom(null);
+    setPlayers([]);
+    setHostLeft(false);
+  };
+
+  if (phase === "HOME") {
+    return (
+      <div className="flex flex-col gap-8 max-w-6xl mx-auto px-4 py-8">
+        <div className="flex justify-between items-center">
+          <div>
+            <h1 className="text-4xl font-black text-white italic tracking-tighter uppercase mb-2">
+              Draw It <span className="text-nexus-violet">Online</span>
+            </h1>
+            <p className="text-gray-500 font-bold uppercase text-[10px] tracking-widest flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
+              {rooms.length} Rooms Active
+            </p>
+          </div>
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="px-6 py-3 bg-linear-to-r from-nexus-violet to-nexus-blue rounded-xl font-black text-white hover:scale-105 transition-all shadow-lg text-sm"
+          >
+            CREATE ROOM
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {rooms.map((room) => (
+            <div
+              key={room.id}
+              className="bg-white/5 border border-white/10 p-6 rounded-2xl hover:border-nexus-violet/50 transition-all group"
+            >
+              <div className="flex justify-between items-start mb-4">
+                <h3 className="text-xl font-black text-white uppercase italic truncate">
+                  {room.name}
+                </h3>
+                {room.isPrivate && <span className="text-xs">🔒</span>}
+              </div>
+              <div className="flex justify-between items-end">
+                <div className="space-y-1">
+                  <p className="text-[10px] text-gray-500 font-black uppercase tracking-widest">
+                    Host: {room.host}
+                  </p>
+                  <p className="text-nexus-cyan font-black text-sm">
+                    {room.playerCount}/10 Players
+                  </p>
+                </div>
+                <button
+                  onClick={() => joinRoom(room)}
+                  disabled={room.playerCount >= 10 || room.status === "PLAYING"}
+                  className="px-4 py-2 bg-white/10 hover:bg-white text-gray-400 hover:text-black rounded-lg text-xs font-black transition-all uppercase"
+                >
+                  {room.status === "PLAYING" ? "In Progress" : "Join"}
+                </button>
+              </div>
+            </div>
+          ))}
+
+          {rooms.length === 0 && (
+            <div className="col-span-full py-20 bg-white/5 rounded-3xl border border-dashed border-white/10 flex flex-col items-center justify-center gap-4">
+              <div className="text-4xl opacity-20 text-white">🎨</div>
+              <p className="text-gray-500 font-bold uppercase tracking-widest text-sm">
+                No active rooms. Create one to start!
+              </p>
+            </div>
+          )}
+        </div>
+
+        <AnimatePresence>
+          {showCreateModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+              <motion.div
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                className="bg-nexus-dark border border-white/10 p-8 rounded-[2rem] max-w-md w-full shadow-2xl"
+              >
+                <h2 className="text-3xl font-black text-white mb-6 uppercase italic">
+                  Create Room
+                </h2>
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2 ml-1">
+                      Room Name
+                    </label>
+                    <input
+                      type="text"
+                      value={roomName}
+                      onChange={(e) => setRoomName(e.target.value)}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white font-bold focus:outline-none focus:border-nexus-violet transition-all"
+                    />
+                  </div>
+                  <div className="flex items-center gap-4 py-2">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isPrivate}
+                        onChange={(e) => setIsPrivate(e.target.checked)}
+                        className="w-4 h-4 rounded border-white/10 bg-white/5 text-nexus-violet focus:ring-nexus-violet"
+                      />
+                      <span className="text-sm font-bold text-gray-400">
+                        Private Room
+                      </span>
+                    </label>
+                  </div>
+                  {isPrivate && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                    >
+                      <label className="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2 ml-1">
+                        Password
+                      </label>
+                      <input
+                        type="password"
+                        value={roomPass}
+                        onChange={(e) => setRoomPass(e.target.value)}
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white font-bold focus:outline-none focus:border-nexus-violet transition-all"
+                      />
+                    </motion.div>
+                  )}
+                  <div className="flex flex-col gap-3 pt-4">
+                    <button
+                      onClick={handleCreateRoom}
+                      className="w-full py-4 bg-linear-to-r from-nexus-violet to-nexus-blue text-white font-black rounded-xl hover:scale-105 transition-all uppercase shadow-lg"
+                    >
+                      Initialize Room
+                    </button>
+                    <button
+                      onClick={() => setShowCreateModal(false)}
+                      className="w-full py-3 bg-white/5 text-gray-400 font-bold rounded-xl border border-white/10 hover:bg-white/10 transition-all uppercase text-xs"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+      </div>
+    );
+  }
+
+  if (phase === "LOBBY") {
+    return (
+      <div className="flex flex-col gap-8 max-w-4xl mx-auto px-4 py-8">
+        <div className="flex justify-between items-center bg-white/5 p-8 rounded-3xl border border-white/10 shadow-2xl relative overflow-hidden">
+          <div className="relative z-10">
+            <h2 className="text-4xl font-black text-white italic uppercase tracking-tighter mb-1">
+              {currentRoom?.name}
+            </h2>
+            <p className="text-gray-500 font-bold uppercase text-xs tracking-widest">
+              Lobby • {players.length}/10 Players
+            </p>
+          </div>
+          {isHost && (
+            <button
+              onClick={handleStartGame}
+              disabled={players.length < 2}
+              className="relative z-10 px-8 py-4 bg-white text-black font-black rounded-2xl hover:scale-105 transition-all shadow-xl disabled:opacity-50 uppercase italic"
+            >
+              Start Match
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <div className="space-y-4">
+            <h3 className="text-xs font-black text-gray-500 uppercase tracking-widest ml-1">
+              Connected Players
+            </h3>
+            <div className="bg-white/5 border border-white/10 rounded-3xl p-4 space-y-2">
+              {players.map((p) => (
+                <div
+                  key={p.username}
+                  className="flex justify-between items-center bg-white/5 p-4 rounded-xl border border-white/5"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-10 rounded-full bg-linear-to-br from-nexus-violet to-nexus-blue flex items-center justify-center font-black text-white uppercase italic">
+                      {p.username[0]}
+                    </div>
+                    <div>
+                      <span className="font-bold text-white">{p.username}</span>
+                      {p.isHost && (
+                        <span className="ml-2 text-[8px] bg-white/10 text-nexus-cyan px-2 py-0.5 rounded-full uppercase font-black">
+                          Host
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {p.username === username && (
+                    <span className="text-[10px] text-gray-500 font-black uppercase tracking-tighter">
+                      (YOU)
+                    </span>
+                  )}
+                </div>
+              ))}
+              {Array.from({ length: 10 - players.length }).map((_, i) => (
+                <div
+                  key={`empty-${i}`}
+                  className="border-2 border-dashed border-white/5 h-16 rounded-xl flex items-center justify-center text-[10px] text-gray-700 font-black uppercase tracking-widest"
+                >
+                  Waiting for player...
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col gap-6">
+            <div className="bg-white/5 border border-white/10 rounded-3xl p-8 flex flex-col items-center justify-center text-center">
+              <div className="text-4xl mb-4">🚀</div>
+              <h4 className="text-white font-black italic uppercase mb-2">
+                Ready to Draw?
+              </h4>
+              <p className="text-gray-500 text-sm font-medium">
+                The game starts as soon as the host hits the button. Make sure
+                everyone is here!
+              </p>
+            </div>
+            <button
+              onClick={confirmLeave}
+              className="w-full py-4 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white border border-red-500/20 hover:border-red-500 font-black rounded-2xl transition-all uppercase tracking-widest text-sm"
+            >
+              Leave Room
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const isMyTurn = drawer === username;
+
+  return (
+    <div className="flex flex-col gap-6 max-w-7xl mx-auto px-4 py-4 h-full min-h-[800px]">
+      <div className="flex justify-between items-center gap-4 bg-white/5 backdrop-blur-md p-4 rounded-2xl border border-white/10">
+        <div className="flex items-center gap-4">
+          <div className="h-10 w-10 bg-nexus-violet/20 rounded-xl flex items-center justify-center text-xl">
+            {isMyTurn ? "🎨" : "🕵️"}
+          </div>
+          <div>
+            <h3 className="text-lg font-black text-white uppercase italic leading-none mb-1">
+              {isMyTurn
+                ? "Your Turn to Draw"
+                : `${drawer || "Someone"} is Drawing`}
+            </h3>
+            <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">
+              Round: Mixed • Time: {timeLeft}s
+            </p>
+          </div>
+        </div>
+
+        {isMyTurn && currentWord && (
+          <div className="bg-white/10 px-6 py-2 rounded-xl border border-nexus-cyan/30 flex flex-col items-center">
+            <span className="text-[10px] text-nexus-cyan font-black uppercase tracking-widest">
+              SECRET WORD
+            </span>
+            <span className="text-xl font-black text-white uppercase italic tracking-widest">
+              {currentWord.word}
+            </span>
+          </div>
+        )}
+
+        <div className="hidden md:flex items-center gap-2">
+          {players.slice(0, 3).map((p) => (
+            <div
+              key={p.username}
+              className="h-8 w-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-[10px] font-black text-gray-400"
+              title={p.username}
+            >
+              {p.username[0]}
+            </div>
+          ))}
+          {players.length > 3 && (
+            <div className="text-[10px] font-black text-gray-600">
+              +{players.length - 3} More
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 flex-1">
+        <div className="xl:col-span-1 flex flex-col h-[650px] bg-white/5 border border-white/10 rounded-3xl overflow-hidden shadow-2xl">
+          <div className="p-4 border-b border-white/10 bg-white/5">
+            <h4 className="text-xs font-black text-gray-500 uppercase tracking-widest">
+              Live Guesses
+            </h4>
+          </div>
+          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            {guesses.map((g, i) => (
+              <div
+                key={i}
+                className={`flex flex-col ${
+                  g.c ? "items-center" : "items-start"
+                }`}
+              >
+                <div
+                  className={`p-3 rounded-2xl text-sm font-bold max-w-[90%] ${
+                    g.c
+                      ? "bg-green-500/20 border border-green-500/50 text-green-500 w-full text-center italic"
+                      : "bg-white/5 border border-white/5 text-gray-300"
+                  }`}
+                >
+                  {g.c ? `${g.u} GUESSED THE WORD!` : `${g.u}: ${g.t}`}
+                </div>
+              </div>
+            ))}
+          </div>
+          <form
+            onSubmit={submitGuess}
+            className="p-4 bg-white/5 border-t border-white/10"
+          >
+            <input
+              type="text"
+              disabled={isMyTurn}
+              placeholder={
+                isMyTurn ? "Drawer cannot guess" : "Type your guess..."
+              }
+              value={myGuess}
+              onChange={(e) => setMyGuess(e.target.value)}
+              className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-white font-bold focus:outline-none focus:border-nexus-cyan transition-all"
+            />
+          </form>
+        </div>
+
+        <div className="xl:col-span-3 flex flex-col gap-6">
+          <DrawingCanvas
+            isDrawer={isMyTurn}
+            onDraw={(path) => {
+              if (currentRoom) {
+                supabase.channel(`draw-it-room-${currentRoom.id}`).send({
+                  type: "broadcast",
+                  event: "draw",
+                  payload: path,
+                });
+              }
+            }}
+            remotePath={remotePath}
+            clearTrigger={clearTrigger}
+          />
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {hostLeft && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md">
+            <div className="bg-nexus-dark border border-red-500/30 p-12 rounded-[2.5rem] flex flex-col items-center gap-8 shadow-2xl text-center">
+              <div className="text-6xl animate-bounce">📡</div>
+              <div className="space-y-4">
+                <h3 className="text-3xl font-black text-white italic uppercase">
+                  Connection Severed
+                </h3>
+                <p className="text-gray-400 font-bold uppercase tracking-widest text-sm max-w-sm">
+                  The host has closed the room. You will be returned to the
+                  lobby.
+                </p>
+              </div>
+              <button
+                onClick={confirmLeave}
+                className="px-12 py-4 bg-red-500 text-white font-black rounded-2xl hover:bg-red-600 transition-colors uppercase tracking-widest shadow-xl"
+              >
+                Exit Room
+              </button>
+            </div>
+          </div>
+        )}
+      </AnimatePresence>
+      <button
+        onClick={() => {
+          if (window.confirm("Abandon match?")) confirmLeave();
+        }}
+        className="fixed bottom-8 left-8 p-4 bg-white/5 hover:bg-red-500/20 text-gray-500 hover:text-red-500 border border-white/10 rounded-full transition-all group z-30"
+      >
+        <svg
+          className="w-6 h-6"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+          />
+        </svg>
+      </button>
+    </div>
+  );
+}

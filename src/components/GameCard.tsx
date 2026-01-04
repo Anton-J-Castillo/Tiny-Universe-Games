@@ -46,7 +46,7 @@ export default function GameCard({
 
         {/* Game Image */}
         {image && (
-          <div className="relative h-48 overflow-hidden bg-black/20">
+          <div className="relative h-120 overflow-hidden bg-black/20">
             <Image
               src={image}
               alt={title}

@@ -11,6 +11,7 @@ export default function Home() {
     wordle: 0,
     connectfour: 0,
     battleships: 0,
+    drawit: 0,
   });
 
   useEffect(() => {
@@ -20,6 +21,7 @@ export default function Home() {
       { id: "wordle-global", key: "wordle" },
       { id: "connectfour-presence", key: "connectfour" },
       { id: "battleships-presence", key: "battleships" },
+      { id: "draw-it-lobby", key: "drawit" },
     ];
 
     const activeChannels = channels.map((c) => {
@@ -59,7 +61,7 @@ export default function Home() {
           description="The classic word-guessing game. Save the stick figure by guessing the hidden word before it's too late!"
           href="/games/hangman"
           gradient="bg-linear-to-br from-orange-500 to-red-600"
-          image="/HangmanIcon.png"
+          image="/Hangman.png"
           onlineCount={presence.hangman}
         />
 
@@ -95,8 +97,17 @@ export default function Home() {
           description="Command your fleet in a tactical battle of wits. Scan the grid and sink your opponent to rule the seas!"
           href="/games/battleships"
           gradient="bg-linear-to-br from-blue-700 to-indigo-900"
-          image="/Battleships.png"
+          image="/Battleships2.png"
           onlineCount={presence.battleships}
+        />
+
+        <GameCard
+          title="Draw It"
+          description="Unleash your inner artist! Create rooms, draw secret words, and see if your friends can guess them in real-time."
+          href="/games/draw-it"
+          gradient="bg-linear-to-br from-nexus-violet via-purple-600 to-nexus-blue"
+          image="/Draw-It.png"
+          onlineCount={presence.drawit}
         />
       </div>
     </div>
