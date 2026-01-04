@@ -19,51 +19,35 @@ export async function submitWordleScore(
   const points = Math.max(1, 7 - guesses);
 
   if (mode === "daily") {
-    interface DailyScore {
-      user_id: string;
-      username: string;
-      guesses: number;
-      day_key: string;
-      completed_at: string;
-      points?: number;
-    }
-
-    const scoreData: DailyScore = {
+    const scoreData: Record<string, unknown> = {
       user_id: userId,
       username: username,
       guesses: guesses,
       day_key: dayKey,
       completed_at: new Date().toISOString(),
+      points: points,
     };
 
-    // Try to include points if the column exists
-    try {
-      const { error } = await supabase
-        .from("wordle_scores")
-        .upsert({ ...scoreData, points }, { onConflict: "user_id,day_key" });
-      if (error) {
-        // Fallback: try without points column if it failed
-        const { error: error2 } = await supabase
-          .from("wordle_scores")
-          .upsert(scoreData, { onConflict: "user_id,day_key" });
-        return { error: error2 };
-      }
-      return { error };
-    } catch {
-      const { error } = await supabase
-        .from("wordle_scores")
-        .upsert(scoreData, { onConflict: "user_id,day_key" });
-      return { error };
+    const { error } = await supabase
+      .from("wordle_scores")
+      .upsert(scoreData, { onConflict: "user_id,day_key" });
+
+    if (error) {
+      console.error("Supabase Daily Score Error:", error);
+      const errorMsg =
+        error.message ||
+        (typeof error === "string" ? error : JSON.stringify(error));
+      return { error: errorMsg };
     }
+    return { error: null };
   } else {
     // Endless: Increment total points and total words guessed
-    // We'll use a separate table or a special entry for endless
     const { error } = await supabase.rpc("increment_endless_score", {
       u_id: userId,
       u_name: username,
       pts: points,
     });
-    return { error };
+    return { error: error ? error.message || JSON.stringify(error) : null };
   }
 }
 

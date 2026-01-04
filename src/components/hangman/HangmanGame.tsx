@@ -281,6 +281,8 @@ export default function HangmanGame() {
   const [gameId, setGameId] = useState<string | null>(null);
   const [myRole, setMyRole] = useState<Role>(null);
   const [opponentName, setOpponentName] = useState("");
+  const [amIReady, setAmIReady] = useState(false);
+  const [isOpponentReady, setIsOpponentReady] = useState(false);
 
   const [currentWord, setCurrentWord] = useState<WordItem>(() => {
     return WORDS[Math.floor(Math.random() * WORDS.length)];
@@ -345,21 +347,30 @@ export default function HangmanGame() {
     setIsMakerReady(false);
     setCustomWord("");
     setCustomCategory("Custom Word");
+    setAmIReady(false);
+    setIsOpponentReady(false);
     if (mode === "SOLO") {
       setCurrentWord(WORDS[Math.floor(Math.random() * WORDS.length)]);
     }
   }, [mode]);
 
   const resetGame = useCallback(() => {
-    resetGameLocally();
-    if (mode === "ONLINE" && gameId) {
-      supabase.channel(gameId).send({
-        type: "broadcast",
-        event: "reset",
-        payload: {},
-      });
+    if (mode !== "ONLINE") {
+      resetGameLocally();
+      return;
     }
-  }, [mode, gameId, resetGameLocally]);
+
+    if (gameId && mode === "ONLINE" && !supabaseMissing) {
+      setAmIReady(true);
+      supabase
+        .channel(gameId)
+        .send({
+          type: "broadcast",
+          event: "rematch_ready",
+          payload: { username },
+        });
+    }
+  }, [gameId, mode, resetGameLocally, supabaseMissing, username]);
 
   const [onlinePlayers, setOnlinePlayers] = useState(0);
 
@@ -404,16 +415,34 @@ export default function HangmanGame() {
       .on("broadcast", { event: "reset" }, () => {
         resetGameLocally();
       })
+      .on("broadcast", { event: "rematch_ready" }, ({ payload }) => {
+        if (payload.username !== username) {
+          setIsOpponentReady(true);
+        }
+      })
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [mode, gameId, supabaseMissing, resetGameLocally]);
+  }, [mode, gameId, supabaseMissing, resetGameLocally, username]);
+
+  // Handle mutual rematch & ROLE SWAP
+  useEffect(() => {
+    if (amIReady && isOpponentReady) {
+      const timer = setTimeout(() => {
+        if (mode === "ONLINE") {
+          setMyRole((prev) => (prev === "maker" ? "guesser" : "maker"));
+        }
+        resetGameLocally();
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [amIReady, isOpponentReady, resetGameLocally, mode]);
 
   // Matchmaking
   useEffect(() => {
-    if (mode !== "ONLINE" || !isHub || supabaseMissing || !!gameId) return;
+    if (mode !== "ONLINE" || isHub || supabaseMissing || !!gameId) return;
 
     const matchmakingChannel = supabase.channel("hangman-matchmaking");
 
@@ -424,7 +453,6 @@ export default function HangmanGame() {
           setMyRole("guesser");
           setOpponentName(payload.inviter);
           setIsSearching(false);
-          setIsHub(false);
         }
       })
       .on("broadcast", { event: "search" }, ({ payload }) => {
@@ -434,7 +462,6 @@ export default function HangmanGame() {
           setMyRole("maker");
           setOpponentName(payload.username);
           setIsSearching(false);
-          setIsHub(false);
 
           matchmakingChannel.send({
             type: "broadcast",
@@ -514,9 +541,14 @@ export default function HangmanGame() {
             onClick={() => {
               setMode("ONLINE");
               setIsSearching(true);
+              setIsHub(false);
             }}
-            disabled={isSearching}
-            className="p-6 rounded-2xl bg-white/5 border border-white/10 hover:border-nexus-violet/50 hover:bg-white/10 transition-all text-left group disabled:opacity-50"
+            disabled={isSearching || !user}
+            className={`p-6 rounded-2xl border transition-all text-left group ${
+              user
+                ? "bg-white/5 border-white/10 hover:border-nexus-violet/50 hover:bg-white/10"
+                : "bg-black/40 border-dashed border-white/5 opacity-50 cursor-not-allowed"
+            }`}
           >
             <div className="text-nexus-violet font-black text-xl mb-1 flex items-center justify-between">
               PVP
@@ -524,8 +556,12 @@ export default function HangmanGame() {
                 <div className="h-2 w-2 rounded-full bg-nexus-violet animate-ping" />
               )}
             </div>
-            <div className="text-gray-500 text-xs">
-              {isSearching ? "Searching for players..." : "Maker vs Guesser"}
+            <div className="text-gray-500 text-xs text-wrap">
+              {user
+                ? isSearching
+                  ? "Searching for players..."
+                  : "Maker vs Guesser"
+                : "Login to Play PVP"}
             </div>
           </button>
         </div>
@@ -662,13 +698,28 @@ export default function HangmanGame() {
                 </p>
               </div>
 
-              {/* Only allow reset if not waiting for opponent (or simplified: both see play again) */}
+              {/* Only allow reset if not waiting for opponent */}
               <button
                 onClick={resetGame}
-                className="px-10 py-4 bg-white text-black font-black rounded-2xl hover:scale-110 active:scale-95 transition-all shadow-xl text-lg"
+                disabled={amIReady}
+                className={`px-10 py-4 bg-white text-black font-black rounded-2xl transition-all shadow-xl text-lg ${
+                  amIReady
+                    ? "opacity-50 cursor-wait"
+                    : "hover:scale-110 active:scale-95"
+                }`}
               >
-                PLAY AGAIN
+                {amIReady ? "Waiting..." : "PLAY AGAIN"}
               </button>
+              {amIReady && !isOpponentReady && (
+                <p className="mt-4 text-nexus-cyan font-bold text-sm animate-pulse">
+                  Ready! Waiting for {opponentName}...
+                </p>
+              )}
+              {isOpponentReady && !amIReady && (
+                <p className="mt-4 text-green-500 font-bold text-sm animate-pulse">
+                  {opponentName} is ready for a rematch!
+                </p>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
@@ -685,18 +736,48 @@ export default function HangmanGame() {
           <HangmanDrawing numberOfGuesses={incorrectLetters.length} />
         </div>
 
-        {/* Hidden Word Display */}
-        <WordDisplay
-          reveal={isLoser}
-          wordToGuess={currentWord.word}
-          guessedLetters={guessedLetters}
-        />
-
-        {/* Maker Role Indicator */}
-        {mode === "ONLINE" && myRole === "maker" && (
-          <div className="mt-8 px-6 py-2 rounded-xl bg-nexus-violet/20 border border-nexus-violet/30 text-nexus-violet text-xs font-bold animate-pulse">
-            YOU ARE THE MAKER • WATCH THEM GUESS
+        {isSearching ? (
+          <div className="w-full h-[400px] flex flex-col items-center justify-center bg-white/5 border border-white/10 rounded-3xl gap-6 animate-in fade-in zoom-in duration-500">
+            <div className="relative">
+              <div className="h-24 w-24 border-4 border-nexus-violet/20 border-t-nexus-violet rounded-full animate-spin" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <div className="h-12 w-12 bg-nexus-violet/20 rounded-full animate-pulse" />
+              </div>
+            </div>
+            <div className="text-center space-y-2">
+              <h3 className="text-2xl font-black text-white italic tracking-tight uppercase">
+                Searching for Players...
+              </h3>
+              <p className="text-gray-500 text-sm font-bold uppercase tracking-widest">
+                Waiting for opponent to join
+              </p>
+            </div>
+            <div className="flex items-center gap-2 px-4 py-2 bg-nexus-violet/10 border border-nexus-violet/30 rounded-full">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-nexus-violet opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-nexus-violet"></span>
+              </span>
+              <span className="text-[10px] text-nexus-violet font-black uppercase tracking-tighter">
+                {onlinePlayers} Players Online
+              </span>
+            </div>
           </div>
+        ) : (
+          <>
+            {/* Hidden Word Display */}
+            <WordDisplay
+              reveal={isLoser}
+              wordToGuess={currentWord.word}
+              guessedLetters={guessedLetters}
+            />
+
+            {/* Maker Role Indicator */}
+            {mode === "ONLINE" && myRole === "maker" && (
+              <div className="mt-8 px-6 py-2 rounded-xl bg-nexus-violet/20 border border-nexus-violet/30 text-nexus-violet text-xs font-bold animate-pulse">
+                YOU ARE THE MAKER • WATCH THEM GUESS
+              </div>
+            )}
+          </>
         )}
       </div>
 

@@ -34,6 +34,8 @@ export default function TicTacToeGame() {
   const [mySymbol, setMySymbol] = useState<Player | null>(null);
   const [opponentName, setOpponentName] = useState<string>("");
   const [isSearching, setIsSearching] = useState(false);
+  const [amIReady, setAmIReady] = useState(false);
+  const [isOpponentReady, setIsOpponentReady] = useState(false);
   const [supabaseMissing] = useState(() => {
     return (
       !process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -80,16 +82,25 @@ export default function TicTacToeGame() {
     setIsXNext(true);
     setWinner(null);
     setWinningLine(null);
+    setAmIReady(false);
+    setIsOpponentReady(false);
   }, []);
 
   const resetGame = useCallback(() => {
-    resetGameLocally();
-    if (gameId && mode === "ONLINE" && !supabaseMissing) {
-      supabase
-        .channel(gameId)
-        .send({ type: "broadcast", event: "reset", payload: {} });
+    if (mode !== "ONLINE") {
+      resetGameLocally();
+      return;
     }
-  }, [gameId, mode, resetGameLocally, supabaseMissing]);
+
+    if (gameId && mode === "ONLINE" && !supabaseMissing) {
+      setAmIReady(true);
+      supabase.channel(gameId).send({
+        type: "broadcast",
+        event: "rematch_ready",
+        payload: { username },
+      });
+    }
+  }, [gameId, mode, resetGameLocally, supabaseMissing, username]);
 
   const handleSquareClick = useCallback(
     (index: number) => {
@@ -218,12 +229,34 @@ export default function TicTacToeGame() {
       .on("broadcast", { event: "reset" }, () => {
         resetGameLocally();
       })
+      .on("broadcast", { event: "rematch_ready" }, ({ payload }) => {
+        if (payload.username !== username) {
+          setIsOpponentReady(true);
+        }
+      })
       .subscribe();
 
     return () => {
       supabase.removeChannel(gameChannel);
     };
-  }, [gameId, supabaseMissing, mySymbol, applyMove, resetGameLocally]);
+  }, [
+    gameId,
+    supabaseMissing,
+    mySymbol,
+    username,
+    applyMove,
+    resetGameLocally,
+  ]);
+
+  // Handle mutual rematch
+  useEffect(() => {
+    if (amIReady && isOpponentReady) {
+      const timer = setTimeout(() => {
+        resetGameLocally();
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [amIReady, isOpponentReady, resetGameLocally]);
 
   // CPU Move logic
   useEffect(() => {
@@ -496,10 +529,23 @@ export default function TicTacToeGame() {
               </h2>
               <button
                 onClick={resetGame}
-                className="px-8 py-3 bg-white text-black font-bold rounded-xl hover:scale-105 transition-transform"
+                disabled={amIReady}
+                className={`px-8 py-3 bg-white text-black font-bold rounded-xl transition-all ${
+                  amIReady ? "opacity-50 cursor-wait" : "hover:scale-105"
+                }`}
               >
-                Play Again
+                {amIReady ? "Waiting for Opponent..." : "Play Again"}
               </button>
+              {amIReady && !isOpponentReady && (
+                <p className="mt-4 text-nexus-cyan font-bold text-sm animate-pulse">
+                  Ready! Waiting for {opponentName}...
+                </p>
+              )}
+              {isOpponentReady && !amIReady && (
+                <p className="mt-4 text-green-500 font-bold text-sm animate-pulse">
+                  {opponentName} is ready for a rematch!
+                </p>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

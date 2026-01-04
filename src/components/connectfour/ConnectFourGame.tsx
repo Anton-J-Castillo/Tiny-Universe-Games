@@ -30,6 +30,8 @@ export default function ConnectFourGame() {
   const [currentPlayer, setCurrentPlayer] = useState<Player>("R");
   const [winner, setWinner] = useState<Player | "Draw" | null>(null);
   const [isSearching, setIsSearching] = useState(false);
+  const [amIReady, setAmIReady] = useState(false);
+  const [isOpponentReady, setIsOpponentReady] = useState(false);
 
   // Online Match State
   const [gameId, setGameId] = useState<string | null>(null);
@@ -45,16 +47,27 @@ export default function ConnectFourGame() {
     setBoard(createEmptyBoard());
     setCurrentPlayer("R");
     setWinner(null);
+    setAmIReady(false);
+    setIsOpponentReady(false);
   }, []);
 
   const resetGame = useCallback(() => {
-    resetGameLocally();
+    if (mode !== "ONLINE") {
+      resetGameLocally();
+      return;
+    }
+
     if (gameId && mode === "ONLINE" && !supabaseMissing) {
+      setAmIReady(true);
       supabase
         .channel(gameId)
-        .send({ type: "broadcast", event: "reset", payload: {} });
+        .send({
+          type: "broadcast",
+          event: "rematch_ready",
+          payload: { username },
+        });
     }
-  }, [gameId, mode, resetGameLocally, supabaseMissing]);
+  }, [gameId, mode, resetGameLocally, supabaseMissing, username]);
 
   const handleColumnClick = useCallback(
     (col: number) => {
@@ -124,7 +137,6 @@ export default function ConnectFourGame() {
           setMySymbol("Y");
           setOpponentName(payload.inviter);
           setIsSearching(false);
-          setIsHub(false);
         }
       })
       .on("broadcast", { event: "search" }, ({ payload }) => {
@@ -134,7 +146,6 @@ export default function ConnectFourGame() {
           setMySymbol("R");
           setOpponentName(payload.username);
           setIsSearching(false);
-          setIsHub(false);
 
           matchmakingChannel.send({
             type: "broadcast",
@@ -196,23 +207,49 @@ export default function ConnectFourGame() {
     const channel = supabase.channel(gameId);
     channel
       .on("broadcast", { event: "move" }, ({ payload }) => {
-        const newBoard = dropDisc(board, payload.col, payload.player);
-        if (newBoard) {
-          setBoard(newBoard);
-          const result = checkWinner(newBoard);
-          if (result) setWinner(result);
-          else setCurrentPlayer(payload.player === "R" ? "Y" : "R");
+        if (payload.player !== mySymbol) {
+          const newBoard = dropDisc(board, payload.col, payload.player);
+          if (newBoard) {
+            setBoard(newBoard);
+            const result = checkWinner(newBoard);
+            if (result) setWinner(result);
+            else setCurrentPlayer(payload.player === "R" ? "Y" : "R");
+          }
         }
       })
       .on("broadcast", { event: "reset" }, () => {
         resetGameLocally();
+      })
+      .on("broadcast", { event: "rematch_ready" }, ({ payload }) => {
+        if (payload.username !== username) {
+          setIsOpponentReady(true);
+        }
       })
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [mode, gameId, board, supabaseMissing, resetGameLocally]);
+  }, [
+    mode,
+    gameId,
+    board,
+    mySymbol,
+    supabaseMissing,
+    username,
+    resetGameLocally,
+  ]);
+
+  // Handle mutual rematch
+  useEffect(() => {
+    if (amIReady && isOpponentReady) {
+      // Small timeout to allow state to settle or just use a flag
+      const timer = setTimeout(() => {
+        resetGameLocally();
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [amIReady, isOpponentReady, resetGameLocally]);
 
   if (isHub) {
     return (
@@ -266,9 +303,14 @@ export default function ConnectFourGame() {
             onClick={() => {
               setMode("ONLINE");
               setIsSearching(true);
+              setIsHub(false);
             }}
-            disabled={isSearching}
-            className="p-6 rounded-3xl bg-white/5 border border-white/10 hover:border-nexus-cyan/50 hover:bg-white/10 transition-all text-left flex flex-col justify-between group disabled:opacity-50"
+            disabled={isSearching || !user}
+            className={`p-6 rounded-3xl border transition-all text-left flex flex-col justify-between group ${
+              user
+                ? "bg-white/5 border-white/10 hover:border-nexus-cyan/50 hover:bg-white/10"
+                : "bg-black/40 border-dashed border-white/5 opacity-50 cursor-not-allowed"
+            }`}
           >
             <div>
               <div className="text-nexus-cyan font-black text-2xl uppercase tracking-tighter flex items-center justify-between">
@@ -282,7 +324,11 @@ export default function ConnectFourGame() {
               </p>
             </div>
             <div className="text-nexus-cyan font-black text-sm uppercase tracking-widest mt-8 group-hover:translate-x-2 transition-transform">
-              {isSearching ? "Searching..." : "Join Queue →"}
+              {user
+                ? isSearching
+                  ? "Searching..."
+                  : "Join Queue →"
+                : "Login to Play Online"}
             </div>
           </button>
         </div>
@@ -368,15 +414,43 @@ export default function ConnectFourGame() {
           </motion.div>
         )}
 
-        <ConnectFourBoard
-          board={board}
-          onColumnClick={handleColumnClick}
-          disabled={
-            !!winner ||
-            (mode === "CPU" && currentPlayer === "Y") ||
-            (mode === "ONLINE" && currentPlayer !== mySymbol)
-          }
-        />
+        {isSearching ? (
+          <div className="w-full h-[400px] flex flex-col items-center justify-center bg-white/5 border border-white/10 rounded-3xl gap-6 animate-in fade-in zoom-in duration-500">
+            <div className="relative">
+              <div className="h-24 w-24 border-4 border-nexus-cyan/20 border-t-nexus-cyan rounded-full animate-spin" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <div className="h-12 w-12 bg-nexus-cyan/20 rounded-full animate-pulse" />
+              </div>
+            </div>
+            <div className="text-center space-y-2">
+              <h3 className="text-2xl font-black text-white italic tracking-tight">
+                MATCHING PLAYERS...
+              </h3>
+              <p className="text-gray-500 text-sm font-bold uppercase tracking-widest">
+                Waiting for opponent to join
+              </p>
+            </div>
+            <div className="flex items-center gap-2 px-4 py-2 bg-nexus-cyan/10 border border-nexus-cyan/30 rounded-full">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-nexus-cyan opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-nexus-cyan"></span>
+              </span>
+              <span className="text-[10px] text-nexus-cyan font-black uppercase tracking-tighter">
+                {onlinePlayers} Players Online
+              </span>
+            </div>
+          </div>
+        ) : (
+          <ConnectFourBoard
+            board={board}
+            onColumnClick={handleColumnClick}
+            disabled={
+              !!winner ||
+              (mode === "CPU" && currentPlayer === "Y") ||
+              (mode === "ONLINE" && currentPlayer !== mySymbol)
+            }
+          />
+        )}
 
         {/* Victory Overlay */}
         <AnimatePresence>
@@ -403,10 +477,25 @@ export default function ConnectFourGame() {
               </h2>
               <button
                 onClick={resetGame}
-                className="px-10 py-4 bg-white text-black font-black rounded-2xl hover:scale-110 active:scale-95 transition-all shadow-xl text-lg uppercase tracking-widest"
+                disabled={amIReady}
+                className={`px-10 py-4 bg-white text-black font-black rounded-2xl transition-all shadow-xl text-lg uppercase tracking-widest ${
+                  amIReady
+                    ? "opacity-50 cursor-wait"
+                    : "hover:scale-110 active:scale-95"
+                }`}
               >
-                Rematch
+                {amIReady ? "Waiting..." : "Rematch"}
               </button>
+              {amIReady && !isOpponentReady && (
+                <p className="mt-4 text-nexus-cyan font-bold text-sm animate-pulse">
+                  Ready! Waiting for {opponentName}...
+                </p>
+              )}
+              {isOpponentReady && !amIReady && (
+                <p className="mt-4 text-yellow-500 font-bold text-sm animate-pulse">
+                  {opponentName} is ready for a rematch!
+                </p>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

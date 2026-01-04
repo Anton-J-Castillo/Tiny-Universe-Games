@@ -60,7 +60,7 @@ export default function WordleGame() {
 
       if (error) {
         console.error("Failed to submit score:", error);
-        setMessage("Score recorded locally, but failed to sync online.");
+        setMessage(`Error: ${error}`);
       } else {
         setMessage("Score submitted to leaderboard!");
       }
@@ -220,7 +220,7 @@ export default function WordleGame() {
       {/* Game Area */}
       <div className="flex flex-col items-center gap-8 w-full max-w-lg">
         {/* Mode Toggle */}
-        <div className="flex bg-white/5 p-1 rounded-2xl border border-white/10 shadow-inner">
+        <div className="flex bg-white/5 p-1 rounded-2xl border border-white/10 shadow-inner items-center gap-2">
           <button
             onClick={() => setMode("daily")}
             className={`px-6 py-2 rounded-xl text-xs font-black transition-all ${
@@ -241,6 +241,18 @@ export default function WordleGame() {
           >
             ENDLESS
           </button>
+
+          {process.env.NODE_ENV === "development" && mode === "daily" && (
+            <button
+              onClick={() => {
+                localStorage.removeItem(`wordle-${new Date().toDateString()}`);
+                window.location.reload();
+              }}
+              className="px-3 py-2 rounded-xl text-[8px] font-black bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-all"
+            >
+              DEBUG: RESET DAILY
+            </button>
+          )}
         </div>
 
         <div className="text-center space-y-2">
@@ -335,6 +347,15 @@ export default function WordleGame() {
                   className="px-8 py-3 bg-linear-to-r from-nexus-violet to-nexus-blue rounded-xl font-black text-xs hover:scale-105 transition-all shadow-lg"
                 >
                   NEXT WORD
+                </button>
+              )}
+
+              {gameOver && mode === "daily" && user && (
+                <button
+                  onClick={() => submitToLeaderboard(guesses.length)}
+                  className="px-8 py-3 bg-linear-to-r from-green-400 to-green-600 rounded-xl font-black text-xs hover:scale-105 transition-all shadow-lg"
+                >
+                  SUBMIT TO LEADERBOARD
                 </button>
               )}
             </motion.div>
