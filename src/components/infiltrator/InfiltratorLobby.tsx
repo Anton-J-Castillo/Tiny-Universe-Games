@@ -125,7 +125,10 @@ export default function InfiltratorLobby({
                     </div>
                   </div>
                   <div className="text-xs text-gray-500 uppercase tracking-widest">
-                    Host: {r.host} • Code: {r.code}
+                    Host:{" "}
+                    {r.players.find((p) => p.id === r.hostId)?.username ||
+                      "Unknown"}{" "}
+                    • Code: {r.code}
                   </div>
                 </button>
               ))}
