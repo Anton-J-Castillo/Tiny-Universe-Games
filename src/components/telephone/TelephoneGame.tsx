@@ -68,6 +68,7 @@ export default function TelephoneGame() {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const channelRef = useRef<any>(null);
+  const hasCheckedReconnect = useRef(false);
 
   // --- RECONNECT LOGIC ---
   const [rejoinData, setRejoinData] = useState<{
@@ -77,6 +78,9 @@ export default function TelephoneGame() {
   } | null>(null);
 
   useEffect(() => {
+    if (phase !== "HOME" || hasCheckedReconnect.current) return;
+    hasCheckedReconnect.current = true; // Mark as checked immediately
+
     const saved = localStorage.getItem("tel_gameState");
     if (saved) {
       try {
@@ -91,12 +95,27 @@ export default function TelephoneGame() {
         localStorage.removeItem("tel_gameState");
       }
     }
-  }, []);
+  }, [phase]);
 
   const clearRejoin = () => {
     localStorage.removeItem("tel_gameState");
     setRejoinData(null);
   };
+
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      if (room && room.host === username) {
+        const channel = supabase.channel(`tel-room-${room.id}`);
+        channel.send({
+          type: "broadcast",
+          event: "HOST_LEFT",
+        });
+      }
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [room, username]);
 
   useEffect(() => {
     if (room) {
@@ -863,6 +882,23 @@ export default function TelephoneGame() {
           </div>
         </div>
       )}
+
+      {/* FOOTER BUTTONS */}
+      <div className="fixed bottom-6 left-6 z-50 flex gap-4">
+        <button
+          onClick={() => setShowLeaveConfirm(true)}
+          className="px-4 py-2 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-black uppercase text-[10px] tracking-widest shadow-2xl backdrop-blur-md"
+        >
+          Leave
+        </button>
+        <button
+          onClick={() => router.push("/instructions/telestrations")}
+          className="px-4 py-2 bg-black/40 hover:bg-black/60 backdrop-blur-md border border-white/10 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all hover:scale-105 flex items-center gap-2 text-white shadow-2xl"
+        >
+          <span className="text-sm">📖</span>
+          <span>How to Play</span>
+        </button>
+      </div>
       <ReconnectModal
         isOpen={!!rejoinData}
         gameName="Telestrations"

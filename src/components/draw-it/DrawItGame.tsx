@@ -85,10 +85,17 @@ export default function DrawItGame() {
     currentWord: DrawWord | null;
     timeLeft: number;
   } | null>(null);
+  const hasCheckedReconnect = useRef(false);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (
+      typeof window === "undefined" ||
+      phase !== "HOME" ||
+      hasCheckedReconnect.current
+    )
+      return;
 
+    hasCheckedReconnect.current = true; // Mark as checked immediately
     const savedState = localStorage.getItem("draw-it-state");
     if (savedState) {
       try {
@@ -103,18 +110,18 @@ export default function DrawItGame() {
         localStorage.removeItem("draw-it-state");
       }
     }
-  }, [user, username]);
+  }, [user, username, phase]);
 
   const handleReconnect = () => {
     if (rejoinData) {
       setCurrentRoom(rejoinData.currentRoom);
       setPhase(rejoinData.phase);
       setScore(rejoinData.score);
-      if (rejoinData.isHost) {
-        setDrawer(rejoinData.drawer);
-        setCurrentWord(rejoinData.currentWord);
-        setTimeLeft(rejoinData.timeLeft);
-      }
+      // Recover game state for all players to avoid "empty" lobby
+      if (rejoinData.drawer) setDrawer(rejoinData.drawer);
+      if (rejoinData.currentWord) setCurrentWord(rejoinData.currentWord);
+      if (rejoinData.timeLeft) setTimeLeft(rejoinData.timeLeft);
+
       setShowReconnect(false);
       setRejoinData(null);
     }
@@ -274,6 +281,7 @@ export default function DrawItGame() {
       })
       .on("broadcast", { event: "host_left" }, () => {
         setHostLeft(true);
+        localStorage.removeItem("draw-it-state");
       })
       .subscribe(async (status) => {
         if (status === "SUBSCRIBED") {
@@ -287,26 +295,28 @@ export default function DrawItGame() {
     };
   }, [supabaseMissing, currentRoom, phase, username, score]);
 
+  // --- HOST CALCULATED ---
+  const isHost = currentRoom?.host === username;
+
   // --- CLEANUP ON UNMOUNT/PAGE LEAVE ---
   useEffect(() => {
-    return () => {
-      // If we are navigating away (unmounting), check if we should clear
-      // We only keep state for actual page refreshes (beforeunload)
-      // If unmounting without beforeunload, it's a navigation
-    };
-  }, []);
-
-  useEffect(() => {
     const handleBeforeUnload = () => {
-      // This only fires on actual refresh/close
+      if (isHost && currentRoom && roomChannelRef.current) {
+        roomChannelRef.current.send({
+          type: "broadcast",
+          event: "host_left",
+        });
+        localStorage.removeItem("draw-it-state");
+      }
     };
 
     window.addEventListener("beforeunload", handleBeforeUnload);
+
     return () => {
       window.removeEventListener("beforeunload", handleBeforeUnload);
 
-      // On unmount (navigation), if we are host, notify others
-      if (currentRoom?.host === username && roomChannelRef.current) {
+      // On unmount (navigation)
+      if (isHost && currentRoom && roomChannelRef.current) {
         roomChannelRef.current.send({
           type: "broadcast",
           event: "host_left",
@@ -316,11 +326,9 @@ export default function DrawItGame() {
         localStorage.removeItem("draw-it-state");
       }
     };
-  }, [currentRoom, username, phase]);
+  }, [isHost, currentRoom, username, phase]);
 
   // --- HOST GAME LOOP ---
-  const isHost = currentRoom?.host === username;
-
   const startNextTurn = useCallback(() => {
     if (!isHost || !currentRoom) return;
 
@@ -430,10 +438,13 @@ export default function DrawItGame() {
     });
 
     if (correctGuessers.size >= totalGuessers && totalGuessers > 0) {
-      console.log("[AUTO-SKIP] Triggering auto-skip in 2 seconds");
+      console.log("[AUTO-SKIP] Triggering auto-skip", {
+        correct: correctGuessers.size,
+        total: totalGuessers,
+      });
       const timer = setTimeout(() => {
         startNextTurn();
-      }, 2000); // Small delay so people can see the last guess
+      }, 1500); // Slightly faster auto-skip
       return () => clearTimeout(timer);
     }
   }, [guesses, players, isHost, phase, startNextTurn, drawer]);
@@ -452,6 +463,8 @@ export default function DrawItGame() {
     setCurrentRoom(newRoom);
     setPhase("LOBBY");
     setShowCreateModal(false);
+    setShowReconnect(false);
+    setRejoinData(null);
   };
 
   const joinRoom = (room: Room) => {
@@ -464,6 +477,8 @@ export default function DrawItGame() {
     }
     setCurrentRoom(room);
     setPhase("LOBBY");
+    setShowReconnect(false);
+    setRejoinData(null);
   };
 
   const handleStartGame = () => {
@@ -537,7 +552,7 @@ export default function DrawItGame() {
 
   if (phase === "HOME") {
     return (
-      <div className="flex flex-col gap-8 max-w-6xl mx-auto px-4 py-8">
+      <div className="flex flex-col gap-8 max-w-6xl mx-auto px-4 py-8 relative">
         <div className="flex justify-between items-center">
           <div>
             <h1 className="text-4xl font-black text-white italic tracking-tighter uppercase mb-2">
@@ -669,13 +684,20 @@ export default function DrawItGame() {
             </div>
           )}
         </AnimatePresence>
+        <ReconnectModal
+          isOpen={showReconnect}
+          gameName="Draw It"
+          roomCode={rejoinData?.currentRoom?.id || ""}
+          onConfirm={handleReconnect}
+          onDecline={declineReconnect}
+        />
       </div>
     );
   }
 
   if (phase === "LOBBY") {
     return (
-      <div className="flex flex-col gap-8 max-w-4xl mx-auto px-4 py-8">
+      <div className="flex flex-col gap-8 max-w-4xl mx-auto px-4 py-8 relative">
         <div className="flex justify-between items-center bg-white/5 p-8 rounded-3xl border border-white/10 shadow-2xl relative overflow-hidden">
           <div className="relative z-10">
             <h2 className="text-4xl font-black text-white italic uppercase tracking-tighter mb-1">
@@ -763,7 +785,7 @@ export default function DrawItGame() {
   const isMyTurn = drawer === username;
 
   return (
-    <div className="flex flex-col gap-6 max-w-7xl mx-auto px-4 py-4 h-full min-h-[800px]">
+    <div className="flex flex-col gap-6 max-w-7xl mx-auto px-4 py-4 h-full min-h-[800px] relative">
       {/* WORD REVEAL OVERLAY */}
       <AnimatePresence>
         {previousWord && (
@@ -1002,40 +1024,21 @@ export default function DrawItGame() {
         )}
       </AnimatePresence>
 
-      <button
-        onClick={() => {
-          if (window.confirm("Abandon match?")) confirmLeave();
-        }}
-        className="fixed bottom-8 left-8 p-4 bg-white/5 hover:bg-red-500/20 text-gray-500 hover:text-red-500 border border-white/10 rounded-full transition-all group z-30"
-      >
-        <svg
-          className="w-6 h-6"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
+      <div className="fixed bottom-6 left-6 z-60 flex gap-4">
+        <button
+          onClick={confirmLeave}
+          className="px-4 py-2 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-black uppercase text-[10px] tracking-widest shadow-2xl backdrop-blur-md"
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-          />
-        </svg>
-      </button>
-      <button
-        onClick={confirmLeave}
-        className="fixed bottom-4 left-4 p-4 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white border border-red-500/20 rounded-2xl transition-all font-black uppercase text-xs z-40"
-      >
-        Leave Game
-      </button>
-
-      <ReconnectModal
-        isOpen={showReconnect}
-        gameName="Draw It"
-        roomCode={rejoinData?.currentRoom?.id || ""}
-        onConfirm={handleReconnect}
-        onDecline={declineReconnect}
-      />
+          Leave
+        </button>
+        <button
+          onClick={() => router.push("/instructions/draw-it")}
+          className="px-4 py-2 bg-black/40 hover:bg-black/60 backdrop-blur-md border border-white/10 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all hover:scale-105 flex items-center gap-2 text-white shadow-2xl"
+        >
+          <span className="text-sm">📖</span>
+          <span>How to Play</span>
+        </button>
+      </div>
 
       <ConfirmModal
         isOpen={showLeaveConfirm}

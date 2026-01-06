@@ -252,7 +252,7 @@ export default function InfiltratorLobby({
           {me?.isHost ? (
             <button
               onClick={onStart}
-              disabled={(room?.players.length || 0) < 4}
+              disabled={(room?.players.length || 0) < 2}
               className="px-8 py-4 bg-nexus-blue hover:bg-nexus-blue/80 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black uppercase tracking-widest rounded-full shadow-[0_0_20px_rgba(59,130,246,0.5)] hover:scale-105 transition-all"
             >
               Start Mission

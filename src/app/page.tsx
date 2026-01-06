@@ -69,7 +69,7 @@ export default function Home() {
           description="The classic word-guessing game. Save the stick figure by guessing the hidden word before it's too late!"
           href="/games/hangman"
           gradient="bg-linear-to-br from-orange-500 to-red-600"
-          image="/Hangman.png"
+          image="/HangmanRevampIcon.png"
           onlineCount={presence.hangman}
           instructionSlug="hangman"
         />
@@ -79,7 +79,7 @@ export default function Home() {
           description="Play the classic 3x3 grid game against a smart CPU or challenge other players online in real-time."
           href="/games/tictactoe"
           gradient="bg-linear-to-br from-nexus-cyan to-nexus-blue"
-          image="/TicTacToe.png"
+          image="/TTTRevampIcon.png"
           onlineCount={presence.tictactoe}
           instructionSlug="tictactoe"
         />
@@ -109,7 +109,7 @@ export default function Home() {
           description="Command your fleet in a tactical battle of wits. Scan the grid and sink your opponent to rule the seas!"
           href="/games/battleships"
           gradient="bg-linear-to-br from-blue-700 to-indigo-900"
-          image="/Battleships2.png"
+          image="/BattleshipsRevampIcon.png"
           onlineCount={presence.battleships}
           instructionSlug="battleships"
         />
@@ -150,7 +150,7 @@ export default function Home() {
           description="The 9x9 evolution of the classic. Conquer small boards to claim the galaxy! Strategic depth meets chaotic fun."
           href="/ultimate-tic-tac-toe"
           gradient="bg-linear-to-br from-nexus-blue to-nexus-violet"
-          image="/Ultimate-TicTacToe.png"
+          image="/UltimateTTT.png"
           onlineCount={presence.ultimatettt}
           instructionSlug="ultimate-ttt"
         />
@@ -160,7 +160,7 @@ export default function Home() {
           description="The Battle of Kings. Master the ultimate game of strategy and foresight in a beautiful universe setting."
           href="/games/chess"
           gradient="bg-linear-to-br from-gray-700 via-slate-800 to-black"
-          image="/Chess-Icon.png"
+          image="/ChessRevampIcon.png"
           onlineCount={presence.chess}
           instructionSlug="chess"
         />

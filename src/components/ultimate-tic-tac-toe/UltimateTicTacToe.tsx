@@ -68,7 +68,7 @@ export default function UltimateTicTacToe() {
         const isRecent = savedTime && Date.now() - parseInt(savedTime) < 300000;
 
         if (isRecent && roomData.opponent && roomData.opponent !== "Player 2") {
-          setRejoinData(roomData);
+          setTimeout(() => setRejoinData(roomData), 0);
         } else {
           // Clear stale data
           localStorage.removeItem(`uttt-room-${user.id}`);
@@ -432,6 +432,19 @@ export default function UltimateTicTacToe() {
               <p className="text-gray-400 font-medium tracking-widest uppercase text-sm">
                 Master the 9x9 Grid. Rule the Universe.
               </p>
+            </div>
+
+            {/* INSTRUCTIONS BUTTON RELOCATED */}
+            <div className="fixed bottom-6 left-6 z-50">
+              <button
+                onClick={() =>
+                  router.push("/instructions/ultimate-tic-tac-toe")
+                }
+                className="px-4 py-2 bg-black/40 hover:bg-black/60 backdrop-blur-md border border-white/10 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all hover:scale-105 flex items-center gap-2 text-white shadow-2xl"
+              >
+                <span className="text-sm">📖</span>
+                <span>How to Play</span>
+              </button>
             </div>
 
             <div className="flex flex-col md:flex-row gap-6 justify-center">

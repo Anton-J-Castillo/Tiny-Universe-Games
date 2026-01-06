@@ -13,6 +13,7 @@ const INSTRUCTIONS_DATA: Record<
     rules: string[];
     controls: string[];
     tips?: string[];
+    roles?: { name: string; description: string; type: "good" | "evil" }[];
     icon: string;
   }
 > = {
@@ -41,6 +42,44 @@ const INSTRUCTIONS_DATA: Record<
       "Don't reveal your task prompt during discussion",
       "Watch for players who seem confused about their task",
       "Crew should work together to spot patterns",
+    ],
+    roles: [
+      {
+        name: "Infiltrator",
+        description:
+          "Sabotage the ship and eliminate the crew. Can kill during Lights Out.",
+        type: "evil",
+      },
+      {
+        name: "Assassin",
+        description: "Has one unstoppable kill that bypasses protection.",
+        type: "evil",
+      },
+      {
+        name: "Crew",
+        description: "Complete tasks to deduce imposters.",
+        type: "good",
+      },
+      {
+        name: "Seer",
+        description: "Can reveal the role of one player per phase.",
+        type: "good",
+      },
+      {
+        name: "Doctor",
+        description: "Can protect one player from death per phase.",
+        type: "good",
+      },
+      {
+        name: "Sheriff",
+        description: "Can kill suspected imposters, but dies if wrong.",
+        type: "good",
+      },
+      {
+        name: "Detective",
+        description: "Can see movement logs during Lights Out.",
+        type: "good",
+      },
     ],
   },
   "draw-it": {
@@ -113,15 +152,124 @@ const INSTRUCTIONS_DATA: Record<
     ],
     icon: "🎱",
   },
+  "ultimate-ttt": {
+    title: "Ultimate Tic Tac Toe",
+    icon: "❌",
+    description:
+      "A strategic 9x9 version of the classic game. Win small boards to conquer the big board!",
+    rules: [
+      "The board consists of 9 smaller 3x3 grids.",
+      "Your move in a small grid determines which grid your opponent must play in next.",
+      "Win a small grid to put your mark on the big board.",
+      "Win three small grids in a row on the big board to win the game.",
+      "If you are sent to a grid that is already full or won, you can play anywhere.",
+    ],
+    controls: [
+      "Click on any valid square to place your mark.",
+      "Watch the highlighted grid to see where you can move.",
+      "The active player's HUD shows whose turn it is.",
+    ],
+    tips: [
+      "Try to send your opponent to grids where they have no strategic advantage.",
+      "Winning a small grid is good, but don't give away a big board win in return.",
+      "Control the center small grid if possible, as it connects to many win lines.",
+    ],
+  },
+  hangman: {
+    title: "Hangman",
+    icon: "😵",
+    description:
+      "Guess the hidden word letter by letter before your chances run out!",
+    rules: [
+      "A secret word is chosen at random.",
+      "Guess one letter at a time.",
+      "Each wrong guess draws a part of the hangman.",
+      "You lose if the hangman is fully drawn (6 wrong guesses).",
+      "Correct guesses reveal the letter's position in the word.",
+    ],
+    controls: [
+      "Click letters on the virtual keyboard.",
+      "Use your physical keyboard to type guesses.",
+    ],
+  },
+  tictactoe: {
+    title: "Tic-Tac-Toe",
+    icon: "⭕",
+    description: "The classic strategy game. Get three in a row to win!",
+    rules: [
+      "Play on a 3x3 grid.",
+      "X goes first, then O.",
+      "Get three of your marks in a row (horizontal, vertical, or diagonal).",
+      "If all squares are filled without a winner, it's a draw.",
+    ],
+    controls: ["Click on any empty square to place your mark."],
+  },
+  wordle: {
+    title: "Wordle",
+    icon: "🟩",
+    description: "Guess the 5-letter word in six attempts.",
+    rules: [
+      "Each guess must be a valid 5-letter word.",
+      "Green tiles mean the letter is in the word and in the correct spot.",
+      "Yellow tiles mean the letter is in the word but in the wrong spot.",
+      "Grey tiles mean the letter is not in the word at all.",
+    ],
+    controls: [
+      "Type letters using your keyboard.",
+      "Press Enter to submit your guess.",
+      "Use Backspace to delete letters.",
+    ],
+  },
+  "connect-four": {
+    title: "Connect Four",
+    icon: "🔴",
+    description: "Connect four of your discs in a row to win the game!",
+    rules: [
+      "Players take turns dropping colored discs into a suspended grid.",
+      "The first to connect four of their discs in a row wins.",
+      "Connections can be horizontal, vertical, or diagonal.",
+    ],
+    controls: ["Click on the column where you want to drop your disc."],
+  },
+  battleships: {
+    title: "Battleships",
+    icon: "🚢",
+    description: "Tactical naval combat. Find and sink your opponent's fleet!",
+    rules: [
+      "Arrange your ships on the grid secretly.",
+      "Take turns 'firing' at your opponent's grid coordinates.",
+      "A 'hit' is recorded if you strike an opponent's ship.",
+      "Sink all opponent ships to win the game.",
+    ],
+    controls: [
+      "During setup, click to place ships and rotate them.",
+      "During battle, click coordinates to fire.",
+    ],
+  },
+  chess: {
+    title: "Chess",
+    icon: "♟️",
+    description:
+      "The ultimate game of strategy. Protect your King and checkmate your opponent!",
+    rules: [
+      "Each piece has its own unique movement pattern.",
+      "Win by putting the opponent's King into 'Checkmate'.",
+      "If neither side can move, it's a stalemate (draw).",
+    ],
+    controls: [
+      "Click a piece to see valid moves.",
+      "Click a highlighted square to move the piece.",
+    ],
+  },
 };
 
 export default function InstructionsPage({
   params,
 }: {
-  params: { slug: string };
+  params: Promise<{ slug: string }>;
 }) {
   const router = useRouter();
-  const slug = params.slug;
+  const { slug } = React.use(params);
   const data = INSTRUCTIONS_DATA[slug];
 
   if (!data) {
@@ -169,6 +317,41 @@ export default function InstructionsPage({
         </div>
 
         <div className="grid md:grid-cols-2 gap-8">
+          {/* Roles (Infiltrator Specific) */}
+          {data.roles && (
+            <div className="md:col-span-2 bg-white/5 rounded-3xl p-8 border border-white/10 backdrop-blur-sm">
+              <h2 className="text-2xl font-black uppercase tracking-tight mb-6 flex items-center gap-3">
+                <span className="w-8 h-8 rounded-full bg-nexus-blue flex items-center justify-center text-black text-sm">
+                  👥
+                </span>
+                Classified Roles
+              </h2>
+              <div className="grid md:grid-cols-2 gap-4">
+                {data.roles.map((role, i) => (
+                  <div
+                    key={i}
+                    className={`p-4 rounded-xl border ${
+                      role.type === "evil"
+                        ? "bg-red-500/10 border-red-500/20"
+                        : "bg-blue-500/10 border-blue-500/20"
+                    }`}
+                  >
+                    <h3
+                      className={`font-black uppercase tracking-widest text-sm mb-1 ${
+                        role.type === "evil" ? "text-red-400" : "text-blue-400"
+                      }`}
+                    >
+                      {role.name}
+                    </h3>
+                    <p className="text-xs text-gray-400 font-medium leading-relaxed">
+                      {role.description}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Rules */}
           <div className="bg-white/5 rounded-3xl p-8 border border-white/10 backdrop-blur-sm">
             <h2 className="text-2xl font-black uppercase tracking-tight mb-6 flex items-center gap-3">

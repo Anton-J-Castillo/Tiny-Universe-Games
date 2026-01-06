@@ -63,7 +63,7 @@ export default function GameCard({
         {instructionSlug && (
           <Link
             href={`/instructions/${instructionSlug}`}
-            className="absolute top-4 left-4 z-20 p-2 bg-nexus-dark/60 backdrop-blur-md border border-white/10 rounded-full hover:bg-nexus-cyan/20 hover:border-nexus-cyan hover:text-nexus-cyan text-gray-400 transition-all duration-300 group/btn"
+            className="absolute top-4 left-4 z-20 p-2 bg-black/60 backdrop-blur-md border border-white/10 rounded-full hover:bg-nexus-cyan/20 hover:border-nexus-cyan text-nexus-cyan transition-all duration-300 group/btn shadow-[0_0_15px_rgba(0,0,0,0.5)]"
             title="How to Play"
           >
             <BookOpen className="w-4 h-4" />
