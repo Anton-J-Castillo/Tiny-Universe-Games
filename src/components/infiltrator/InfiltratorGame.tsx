@@ -51,6 +51,7 @@ export default function InfiltratorGame() {
     useState<InfiltratorNotification | null>(null);
 
   const meRef = useRef<InfiltratorPlayer | null>(null);
+  const roomRef = useRef<InfiltratorRoom | null>(null);
   const roomChannelRef = useRef<RealtimeChannel | null>(null);
   const hasCheckedReconnect = useRef(false);
   const supabaseMissing = !process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -88,6 +89,7 @@ export default function InfiltratorGame() {
 
   useEffect(() => {
     meRef.current = me;
+    roomRef.current = room;
     if (room && me) {
       localStorage.setItem(
         "infilt_gameState",
@@ -143,7 +145,9 @@ export default function InfiltratorGame() {
         const activeRooms: InfiltratorRoom[] = [];
         Object.entries(state).forEach(([, presence]) => {
           (presence as unknown as PresenceState[]).forEach((p) => {
-            if (p.isHosting && p.room) activeRooms.push(p.room);
+            if (p.isHosting && p.room && p.room.status === "LOBBY") {
+              activeRooms.push(p.room);
+            }
           });
         });
         setAvailableRooms(activeRooms);
@@ -251,6 +255,17 @@ export default function InfiltratorGame() {
             );
           }
         }
+        // Force update room status locally so UI reacts immediately
+        setRoom((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: "PLAYING",
+                subPhase: "TASKS",
+                phaseTimer: prev.settings.tasksTime,
+              }
+            : null
+        );
         setPhase("PLAYING");
       })
       .on("broadcast", { event: "HOST_LEFT" }, () => setHostLeft(true))
@@ -383,20 +398,26 @@ export default function InfiltratorGame() {
     }
   }, [me]);
 
-  // --- PHASE TIMER (HOST ONLY) ---
+  // --- PHASE TIMER (ALL PLAYERS) ---
   useEffect(() => {
-    if (!me?.isHost || !room || phase !== "PLAYING") return;
+    // Run timer for everyone so UI updates smoothly
+    if (phase !== "PLAYING") return;
+
     const tick = setInterval(() => {
       setRoom((prev: InfiltratorRoom | null) => {
         if (!prev || prev.status !== "PLAYING") return prev;
+
         const nextTimer = prev.phaseTimer - 1;
-        if (nextTimer <= 0) {
+
+        // HOST handles phase changes
+        if (nextTimer <= 0 && meRef.current?.isHost) {
           const nextSubPhase =
             prev.subPhase === "TASKS" ? "LIGHTS_OUT" : "TASKS";
           const nextTime =
             nextSubPhase === "TASKS"
               ? prev.settings.tasksTime
               : prev.settings.lightsOutTime;
+
           roomChannelRef.current?.send({
             type: "broadcast",
             event: "PHASE_CHANGE",
@@ -404,11 +425,16 @@ export default function InfiltratorGame() {
           });
           return { ...prev, subPhase: nextSubPhase, phaseTimer: nextTime };
         }
+
+        // CLIENTS just clamp at 0 and wait for broadcast
+        if (nextTimer < 0) return prev;
+
         return { ...prev, phaseTimer: nextTimer };
       });
     }, 1000);
+
     return () => clearInterval(tick);
-  }, [me?.isHost, phase, room?.status, room]);
+  }, [phase]);
 
   // Actions
   const createRoom = (name: string, isPrivate: boolean) => {
@@ -552,143 +578,147 @@ export default function InfiltratorGame() {
     }
   };
 
-  const handleAction = (action: string, payload?: unknown) => {
-    if (action === "MOVE" && typeof payload === "string") {
-      const newRoom = payload as RoomName;
-      setMe((prev) => (prev ? { ...prev, currentRoom: newRoom } : null));
-      if (room?.subPhase === "LIGHTS_OUT") {
-        roomChannelRef.current?.send({
-          type: "broadcast",
-          event: "MOVEMENT_LOG",
-          payload: { playerId: userId, room: newRoom },
-        });
-      }
-    }
-    if (action === "COMPLETE_TASK" && typeof payload === "string") {
-      setMe((prev) => {
-        if (!prev) return null;
-        return {
-          ...prev,
-          tasks: prev.tasks.map((t) =>
-            t.id === payload ? { ...t, completed: true } : t
-          ),
-        };
-      });
-    }
-    if (action === "USE_ABILITY") {
-      if (!me || me.hasUsedAbilityThisPhase) return;
-      const targetId = payload as string;
-      if (me.role === "SEER") {
-        roomChannelRef.current?.send({
-          type: "broadcast",
-          event: "REVEAL_ROLE",
-          payload: { targetId, seerId: userId },
-        });
-      } else if (me.role === "DOCTOR") {
-        roomChannelRef.current?.send({
-          type: "broadcast",
-          event: "PROTECT_PLAYER",
-          payload: { targetId, doctorId: userId },
-        });
-      } else if (
-        (me.role === "ASSASSIN" || me.role === "SHERIFF") &&
-        !me.hasUsedOneTimeAbility
-      ) {
-        handleKill(targetId);
-        setMe((m) => (m ? { ...m, hasUsedOneTimeAbility: true } : null));
-      }
-      setMe((m) => (m ? { ...m, hasUsedAbilityThisPhase: true } : null));
-    }
-    if (action === "KILL_VOTE") handleKill(payload as string);
-
-    if (action === "CALL_MEETING") {
-      if (!room || room.status !== "PLAYING") return;
-
-      // Check good team task completion
-      const goodTeam = room.players.filter(
-        (p) => !["INFILTRATOR", "ASSASSIN"].includes(p.role) && !p.isDead
-      );
-      const allTasksDone = goodTeam.every((p) =>
-        p.tasks.every((t) => t.completed)
-      );
-
-      if (allTasksDone) {
-        if (me?.isHost) {
-          roomChannelRef.current?.send({
-            type: "broadcast",
-            event: "PHASE_CHANGE",
-            payload: {
-              subPhase: "MEETING",
-              phaseTimer: room.settings.discussionTime,
-            },
-          });
-          // Also update local state to reflect imediately
-          setRoom((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  status: "DISCUSSION",
-                  subPhase: "TASKS",
-                  phaseTimer: room.settings.discussionTime,
-                }
-              : null
-          ); // We reuse variables or adding a proper phase?
-          // Types say status: "DISCUSSION".
-        } else {
-          // Request host to start meeting? Or just anyone can trigger if host logic handles it?
-          // Host manages timer. Host should listen for "REQUEST_MEETING"?
-          // Or we just let anyone verify and broadcast "PHASE_CHANGE"?
-          // Since state verification is global (all clients have room.players), anyone can verify.
-          // But only host runs the timer loop.
-          // We'll send a specific "START_MEETING" event that Host listens to?
-          // Or simpler: Just set status to DISCUSSION.
-          roomChannelRef.current?.send({
-            type: "broadcast",
-            event: "START_MEETING", // We need to handle this new event
-            payload: {},
-          });
-        }
-      }
-    }
-
-    if (action === "PASS_NOTE") {
-      const { targetId, message } = payload as {
-        targetId: string;
-        message: string;
-      };
-      // Calculate drop chance
-      const currentRoomPlayers =
-        room?.players.filter((p) => p.currentRoom === me?.currentRoom).length ||
-        1;
-      const dropChance = currentRoomPlayers * 0.1; // 10% per player
-      const isDropped = determineDrop(dropChance);
-
+  const handleKill = useCallback(
+    (targetId: string) => {
+      if (!roomRef.current || !meRef.current) return;
       roomChannelRef.current?.send({
         type: "broadcast",
-        event: "NOTE_EVENT",
+        event: "KILL_ATTEMPT",
         payload: {
-          senderId: userId,
+          killerId: userId,
           targetId,
-          message,
-          isDropped,
-          roomName: me?.currentRoom,
+          isAssassin: meRef.current.role === "ASSASSIN",
         },
       });
-    }
-  };
+    },
+    [userId]
+  );
 
-  const handleKill = (targetId: string) => {
-    if (!room || !me) return;
-    roomChannelRef.current?.send({
-      type: "broadcast",
-      event: "KILL_ATTEMPT",
-      payload: {
-        killerId: userId,
-        targetId,
-        isAssassin: me.role === "ASSASSIN",
-      },
-    });
-  };
+  const handleAction = useCallback(
+    (action: string, payload?: unknown) => {
+      if (action === "MOVE" && typeof payload === "string") {
+        const newRoom = payload as RoomName;
+        // Check refs for logging logic
+        if (roomRef.current?.subPhase === "LIGHTS_OUT") {
+          roomChannelRef.current?.send({
+            type: "broadcast",
+            event: "MOVEMENT_LOG",
+            payload: { playerId: userId, room: newRoom },
+          });
+        }
+        setMe((prev) => (prev ? { ...prev, currentRoom: newRoom } : null));
+      }
+      if (action === "COMPLETE_TASK" && typeof payload === "string") {
+        setMe((prev) => {
+          if (!prev) return null;
+          return {
+            ...prev,
+            tasks: prev.tasks.map((t) =>
+              t.id === payload ? { ...t, completed: true } : t
+            ),
+          };
+        });
+      }
+      if (action === "USE_ABILITY") {
+        const currentMe = meRef.current;
+        if (!currentMe || currentMe.hasUsedAbilityThisPhase) return;
+        const targetId = payload as string;
+        if (currentMe.role === "SEER") {
+          roomChannelRef.current?.send({
+            type: "broadcast",
+            event: "REVEAL_ROLE",
+            payload: { targetId, seerId: userId },
+          });
+        } else if (currentMe.role === "DOCTOR") {
+          roomChannelRef.current?.send({
+            type: "broadcast",
+            event: "PROTECT_PLAYER",
+            payload: { targetId, doctorId: userId },
+          });
+        } else if (
+          (currentMe.role === "ASSASSIN" || currentMe.role === "SHERIFF") &&
+          !currentMe.hasUsedOneTimeAbility
+        ) {
+          handleKill(targetId);
+          setMe((m) => (m ? { ...m, hasUsedOneTimeAbility: true } : null));
+        }
+        setMe((m) => (m ? { ...m, hasUsedAbilityThisPhase: true } : null));
+      }
+      if (action === "KILL_VOTE") handleKill(payload as string);
+
+      if (action === "CALL_MEETING") {
+        const r = roomRef.current;
+        const m = meRef.current;
+        if (!r || r.status !== "PLAYING") return;
+
+        // Check good team task completion
+        const goodTeam = r.players.filter(
+          (p) => !["INFILTRATOR", "ASSASSIN"].includes(p.role) && !p.isDead
+        );
+        const allTasksDone = goodTeam.every((p) =>
+          p.tasks.every((t) => t.completed)
+        );
+
+        if (allTasksDone) {
+          if (m?.isHost) {
+            roomChannelRef.current?.send({
+              type: "broadcast",
+              event: "PHASE_CHANGE",
+              payload: {
+                subPhase: "MEETING",
+                phaseTimer: r.settings.discussionTime,
+              },
+            });
+            // Host creates meeting, handled by event
+            setRoom((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    status: "DISCUSSION",
+                    subPhase: "TASKS",
+                    phaseTimer: r.settings.discussionTime,
+                  }
+                : null
+            );
+          } else {
+            roomChannelRef.current?.send({
+              type: "broadcast",
+              event: "START_MEETING",
+              payload: {},
+            });
+          }
+        }
+      }
+
+      if (action === "PASS_NOTE") {
+        const { targetId, message } = payload as {
+          targetId: string;
+          message: string;
+        };
+        const currentRefRoom = roomRef.current;
+        const currentRefMe = meRef.current;
+        const currentRoomPlayers =
+          currentRefRoom?.players.filter(
+            (p) => p.currentRoom === currentRefMe?.currentRoom
+          ).length || 1;
+        const dropChance = currentRoomPlayers * 0.1;
+        const isDropped = determineDrop(dropChance);
+
+        roomChannelRef.current?.send({
+          type: "broadcast",
+          event: "NOTE_EVENT",
+          payload: {
+            senderId: userId,
+            targetId,
+            message,
+            isDropped,
+            roomName: currentRefMe?.currentRoom,
+          },
+        });
+      }
+    },
+    [userId, handleKill]
+  );
 
   return (
     <div className="w-full min-h-screen bg-nexus-dark text-white overflow-hidden">

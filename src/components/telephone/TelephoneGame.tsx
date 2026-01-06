@@ -157,7 +157,11 @@ export default function TelephoneGame() {
               isHosting?: boolean;
               room?: Room;
             };
-            if (presence.isHosting && presence.room) {
+            if (
+              presence.isHosting &&
+              presence.room &&
+              presence.room.status === "LOBBY"
+            ) {
               activeRooms.push(presence.room);
             }
           });

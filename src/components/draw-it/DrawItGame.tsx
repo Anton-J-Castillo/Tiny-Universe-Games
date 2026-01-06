@@ -178,7 +178,7 @@ export default function DrawItGame() {
 
         Object.entries(state).forEach(([, presence]) => {
           (presence as unknown as PresenceState[]).forEach((p) => {
-            if (p.isHosting && p.room) {
+            if (p.isHosting && p.room && p.room.status === "LOBBY") {
               activeRooms.push(p.room);
             }
           });
