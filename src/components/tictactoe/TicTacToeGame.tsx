@@ -150,6 +150,54 @@ export default function TicTacToeGame() {
 
   // --- Effects ---
 
+  // --- PERSISTENCE & RECOVERY ---
+  useEffect(() => {
+    if (supabaseMissing || !user || !isHub) return;
+
+    const savedGame = localStorage.getItem(`ttt-room-${user.id}`);
+    if (savedGame) {
+      try {
+        const gameData = JSON.parse(savedGame);
+        // Avoid synchronous state update warning
+        setTimeout(() => {
+          setGameId(gameData.gameId);
+          setMySymbol(gameData.mySymbol);
+          setOpponentName(gameData.opponentName);
+          setMode("ONLINE");
+          setIsHub(false);
+          setIsSearching(false);
+        }, 0);
+      } catch {
+        localStorage.removeItem(`ttt-room-${user.id}`);
+      }
+    }
+  }, [supabaseMissing, user, isHub]);
+
+  useEffect(() => {
+    if (gameId && user && mode === "ONLINE") {
+      localStorage.setItem(
+        `ttt-room-${user.id}`,
+        JSON.stringify({
+          gameId,
+          mySymbol,
+          opponentName,
+        })
+      );
+    } else if ((!gameId || mode !== "ONLINE") && user) {
+      localStorage.removeItem(`ttt-room-${user.id}`);
+    }
+  }, [gameId, user, mode, mySymbol, opponentName]);
+
+  const requestSync = useCallback(() => {
+    if (gameId && !supabaseMissing) {
+      supabase.channel(gameId).send({
+        type: "broadcast",
+        event: "REQUEST_SYNC",
+        payload: { requester: username },
+      });
+    }
+  }, [gameId, supabaseMissing, username]);
+
   // Player Counter & Presence
   useEffect(() => {
     if (supabaseMissing) return;
@@ -167,12 +215,13 @@ export default function TicTacToeGame() {
             online_at: new Date().toISOString(),
             isSearching: isSearching,
           });
+          requestSync();
         }
       });
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [supabaseMissing, username, isSearching, gameId]);
+  }, [supabaseMissing, username, isSearching, gameId, requestSync]);
 
   // Matchmaking logic
   useEffect(() => {
@@ -181,44 +230,70 @@ export default function TicTacToeGame() {
     const matchmakingChannel = supabase.channel("matchmaking");
 
     matchmakingChannel
-      .on("broadcast", { event: "match" }, ({ payload }) => {
-        if (payload.opponent === username && !gameId) {
-          setGameId(payload.gameId);
+      .on("broadcast", { event: "match_intent" }, ({ payload }) => {
+        if (payload.target === username) {
+          const id = payload.channelId;
+          setGameId(id);
           setMySymbol("O");
           setOpponentName(payload.inviter);
           setIsSearching(false);
+          setIsHub(false);
+
+          matchmakingChannel.send({
+            type: "broadcast",
+            event: "match_confirm",
+            payload: {
+              channelId: id,
+              confirmer: username,
+              target: payload.inviter,
+            },
+          });
+        }
+      })
+      .on("broadcast", { event: "match_confirm" }, ({ payload }) => {
+        if (payload.target === username && isSearching) {
+          setGameId(payload.channelId);
+          setMySymbol("X");
+          setOpponentName(payload.confirmer);
+          setIsSearching(false);
+          setIsHub(false);
         }
       })
       .on("broadcast", { event: "search" }, ({ payload }) => {
         // Only respond if I am also searching
         if (payload.username !== username && isSearching) {
-          const id = payload.channelId;
-          setGameId(id);
-          const mySym: Player = Math.random() > 0.5 ? "X" : "O";
-          setMySymbol(mySym);
-          setOpponentName(payload.username);
-          setIsSearching(false);
-          setIsHub(false);
+          const id = `game-${Math.random().toString(36).substr(2, 9)}`;
+
           matchmakingChannel.send({
             type: "broadcast",
-            event: "match",
+            event: "match_intent",
             payload: {
-              gameId: id,
-              opponent: payload.username,
+              channelId: id,
+              target: payload.username,
               inviter: username,
-              inviterSymbol: mySym === "X" ? "O" : "X",
             },
           });
         }
       })
       .subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          const channelId = `game-${Math.random().toString(36).substr(2, 9)}`;
+        if (status === "SUBSCRIBED" && isSearching) {
+          const interval = setInterval(() => {
+            if (isSearching) {
+              matchmakingChannel.send({
+                type: "broadcast",
+                event: "search",
+                payload: { username },
+              });
+            }
+          }, 2000);
+
           matchmakingChannel.send({
             type: "broadcast",
             event: "search",
-            payload: { username, channelId },
+            payload: { username },
           });
+
+          return () => clearInterval(interval);
         }
       });
 

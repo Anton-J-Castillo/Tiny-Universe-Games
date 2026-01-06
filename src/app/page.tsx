@@ -15,6 +15,7 @@ export default function Home() {
     ultimatettt: 0,
     chess: 0,
     pool: 0,
+    telestrations: 0,
   });
 
   useEffect(() => {
@@ -28,6 +29,7 @@ export default function Home() {
       { id: "ultimate-ttt-presence", key: "ultimatettt" },
       { id: "chess-presence", key: "chess" },
       { id: "pool-presence", key: "pool" },
+      { id: "tel-lobby", key: "telestrations" },
     ];
 
     const activeChannels = channels.map((c) => {
@@ -69,6 +71,7 @@ export default function Home() {
           gradient="bg-linear-to-br from-orange-500 to-red-600"
           image="/Hangman.png"
           onlineCount={presence.hangman}
+          instructionSlug="hangman"
         />
 
         <GameCard
@@ -78,6 +81,7 @@ export default function Home() {
           gradient="bg-linear-to-br from-nexus-cyan to-nexus-blue"
           image="/TicTacToe.png"
           onlineCount={presence.tictactoe}
+          instructionSlug="tictactoe"
         />
 
         <GameCard
@@ -87,6 +91,7 @@ export default function Home() {
           gradient="bg-linear-to-br from-green-500 to-emerald-700"
           image="/Wordle.png"
           onlineCount={presence.wordle}
+          instructionSlug="wordle"
         />
 
         <GameCard
@@ -96,6 +101,7 @@ export default function Home() {
           gradient="bg-linear-to-br from-nexus-blue to-nexus-cyan"
           image="/Connect-Four.png"
           onlineCount={presence.connectfour}
+          instructionSlug="connect-four"
         />
 
         <GameCard
@@ -105,6 +111,7 @@ export default function Home() {
           gradient="bg-linear-to-br from-blue-700 to-indigo-900"
           image="/Battleships2.png"
           onlineCount={presence.battleships}
+          instructionSlug="battleships"
         />
 
         <GameCard
@@ -114,6 +121,28 @@ export default function Home() {
           gradient="bg-linear-to-br from-nexus-violet via-purple-600 to-nexus-blue"
           image="/Draw-It.png"
           onlineCount={presence.drawit}
+          instructionSlug="draw-it"
+        />
+
+        <GameCard
+          title="Telestrations"
+          description="A hilarious chain of drawing and guessing. Write a prompt, draw it, and see how it evolves!"
+          href="/games/telestrations"
+          gradient="bg-linear-to-br from-nexus-cyan to-nexus-violet"
+          image="/TelestrationsIcon.png"
+          onlineCount={presence.telestrations}
+          instructionSlug="telestrations"
+        />
+
+        <GameCard
+          title="Infiltrator"
+          description="A sci-fi social deduction game. Complete tasks, find the impostor, or sabotage the mission!"
+          href="/games/infiltrator"
+          gradient="bg-linear-to-br from-red-600 to-blue-900"
+          image="/InfiltratorIcon.png"
+          onlineCount={0}
+          isComingSoon={false}
+          instructionSlug="infiltrator"
         />
 
         <GameCard
@@ -123,6 +152,7 @@ export default function Home() {
           gradient="bg-linear-to-br from-nexus-blue to-nexus-violet"
           image="/Ultimate-TicTacToe.png"
           onlineCount={presence.ultimatettt}
+          instructionSlug="ultimate-ttt"
         />
 
         <GameCard
@@ -132,6 +162,7 @@ export default function Home() {
           gradient="bg-linear-to-br from-gray-700 via-slate-800 to-black"
           image="/Chess-Icon.png"
           onlineCount={presence.chess}
+          instructionSlug="chess"
         />
 
         <GameCard
@@ -141,7 +172,7 @@ export default function Home() {
           gradient="bg-linear-to-br from-green-600 via-green-800 to-emerald-950"
           image="/Pool-Icon.png"
           onlineCount={presence.pool}
-          isComingSoon
+          instructionSlug="pool"
         />
       </div>
     </div>

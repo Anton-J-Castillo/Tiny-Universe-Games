@@ -17,7 +17,7 @@ export interface Ball {
 export const TABLE_WIDTH = 800;
 export const TABLE_HEIGHT = 400;
 export const BALL_RADIUS = 12;
-export const FRICTION = 0.985;
+export const FRICTION = 0.99; // Less friction for longer rolls
 export const WALL_BOUNCE = 0.7;
 export const BALL_BOUNCE = 0.95;
 
@@ -49,9 +49,9 @@ export function updatePhysics(balls: Ball[], deltaTime: number): Ball[] {
     ball.velocity.x *= FRICTION;
     ball.velocity.y *= FRICTION;
 
-    // Stop if very slow
-    if (Math.abs(ball.velocity.x) < 0.1) ball.velocity.x = 0;
-    if (Math.abs(ball.velocity.y) < 0.1) ball.velocity.y = 0;
+    // Stop if very slow (lowered threshold for smoothness)
+    if (Math.abs(ball.velocity.x) < 0.05) ball.velocity.x = 0;
+    if (Math.abs(ball.velocity.y) < 0.05) ball.velocity.y = 0;
   });
 
   // 2. Wall collisions

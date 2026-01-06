@@ -32,7 +32,6 @@ export default function PoolGame() {
   const [winner, setWinner] = useState<string | null>(null);
   const [isCPU, setIsCPU] = useState(false);
   const [opponentLeft, setOpponentLeft] = useState(false);
-  const [isCPUMoving, setIsCPUMoving] = useState(false);
   const cpuThinkingRef = useRef(false);
 
   // Groups: "none", "solid", or "stripe"
@@ -40,6 +39,50 @@ export default function PoolGame() {
   const [opponentGroup, setOpponentGroup] = useState<
     "solid" | "stripe" | "none"
   >("none");
+
+  // Undo/Redo State
+  const [history, setHistory] = useState<string[]>([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+
+  const saveHistory = useCallback(() => {
+    const currentState = JSON.stringify({
+      balls,
+      myGroup,
+      opponentGroup,
+      isMyTurn,
+      isCPU,
+      player: username,
+    });
+
+    setHistory((prev) => {
+      const newHistory = prev.slice(0, historyIndex + 1);
+      newHistory.push(currentState);
+      return newHistory;
+    });
+    setHistoryIndex((prev) => prev + 1);
+  }, [balls, myGroup, opponentGroup, isMyTurn, isCPU, historyIndex, username]);
+
+  const undo = () => {
+    if (historyIndex > 0) {
+      const prevState = JSON.parse(history[historyIndex - 1]);
+      setBalls(prevState.balls);
+      setMyGroup(prevState.myGroup);
+      setOpponentGroup(prevState.opponentGroup);
+      setIsMyTurn(prevState.isMyTurn);
+      setHistoryIndex(historyIndex - 1);
+    }
+  };
+
+  const redo = () => {
+    if (historyIndex < history.length - 1) {
+      const nextState = JSON.parse(history[historyIndex + 1]);
+      setBalls(nextState.balls);
+      setMyGroup(nextState.myGroup);
+      setOpponentGroup(nextState.opponentGroup);
+      setIsMyTurn(nextState.isMyTurn);
+      setHistoryIndex(historyIndex + 1);
+    }
+  };
 
   const supabaseMissing = !process.env.NEXT_PUBLIC_SUPABASE_URL;
 
@@ -112,22 +155,69 @@ export default function PoolGame() {
     };
   }, [phase, username, supabaseMissing]);
 
+  // --- PERSISTENCE & RECOVERY ---
+  useEffect(() => {
+    // Wait for hydration
+    if (typeof window === "undefined") return;
+
+    // Only attempt recovery if we are in HUB phase (initial load)
+    if (phase !== "HUB") return;
+
+    if (supabaseMissing || !user) return;
+
+    const savedGame = localStorage.getItem(`pool-room-${user.id}`);
+    if (savedGame) {
+      try {
+        const gameData = JSON.parse(savedGame);
+        // Avoid synchronous state update warning
+        setTimeout(() => {
+          setRoom(gameData.room);
+          setBalls(gameData.balls);
+          setMyGroup(gameData.myGroup);
+          setOpponentGroup(gameData.opponentGroup);
+          setIsMyTurn(gameData.isMyTurn);
+          setPhase("PLAYING");
+        }, 0);
+      } catch {
+        localStorage.removeItem(`pool-room-${user.id}`);
+      }
+    }
+  }, [supabaseMissing, user, phase]);
+
+  useEffect(() => {
+    if (phase === "PLAYING" && room && user) {
+      localStorage.setItem(
+        `pool-room-${user.id}`,
+        JSON.stringify({
+          room,
+          balls,
+          myGroup,
+          opponentGroup,
+          isMyTurn,
+        })
+      );
+    } else if (phase !== "PLAYING" && user) {
+      localStorage.removeItem(`pool-room-${user.id}`);
+    }
+  }, [phase, room, user, balls, myGroup, opponentGroup, isMyTurn]);
+
+  const requestSync = useCallback(() => {
+    if (room && !supabaseMissing) {
+      supabase.channel(`pool-game-${room.id}`).send({
+        type: "broadcast",
+        event: "REQUEST_SYNC",
+        payload: { requester: username },
+      });
+    }
+  }, [room, supabaseMissing, username]);
+
   // --- GAME CHANNEL & DISCONNECTS ---
   useEffect(() => {
     if (!room || phase !== "PLAYING" || supabaseMissing) return;
 
-    const channel = supabase.channel(`pool-game-${room.id}`);
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden" && phase === "PLAYING") {
-        // If we leave the tab, we forfeit
-        channel.unsubscribe();
-        setPhase("HUB");
-        setRoom(null);
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const channel = supabase.channel(`pool-game-${room.id}`, {
+      config: { presence: { key: username } },
+    });
 
     channel
       .on("broadcast", { event: "shot" }, ({ payload }) => {
@@ -136,33 +226,76 @@ export default function PoolGame() {
         if (cueBall) {
           cueBall.velocity = payload.velocity;
           setBalls(newBalls);
-          setIsMyTurn(true);
         }
+        // Note: Turn switching happens in handleStateUpdate after physics simulation
       })
       .on("broadcast", { event: "sync" }, ({ payload }) => {
         setBalls(payload.balls);
       })
+      .on("broadcast", { event: "REQUEST_SYNC" }, ({ payload }) => {
+        if (payload.requester !== username) {
+          channel.send({
+            type: "broadcast",
+            event: "SYNC_STATE",
+            payload: {
+              balls,
+              myGroup: opponentGroup, // Send from their perspective
+              opponentGroup: myGroup,
+              isMyTurn: !isMyTurn,
+            },
+          });
+        }
+      })
+      .on("broadcast", { event: "SYNC_STATE" }, ({ payload }) => {
+        setBalls(payload.balls);
+        setMyGroup(payload.myGroup);
+        setOpponentGroup(payload.opponentGroup);
+        setIsMyTurn(payload.isMyTurn);
+      })
       .on("presence", { event: "leave" }, ({ leftPresences }) => {
         if (phase === "PLAYING") {
           const anyOpponentLeft = leftPresences.some(
-            (p) => p.username !== username
+            (p) => (p as unknown as { username: string }).username !== username
           );
           if (anyOpponentLeft) {
-            setOpponentLeft(true);
+            setTimeout(() => {
+              const state = channel.presenceState();
+              const isStillThere = Object.values(state).some((presences) =>
+                (presences as unknown as { username: string }[]).some(
+                  (p) => p.username !== username
+                )
+              );
+              if (!isStillThere) {
+                setOpponentLeft(true);
+              }
+            }, 5000);
           }
         }
       })
       .subscribe(async (status) => {
         if (status === "SUBSCRIBED") {
-          await channel.track({ username });
+          await channel.track({
+            username,
+            joined_at: new Date().toISOString(),
+          });
+          requestSync();
         }
       });
 
     return () => {
-      channel.unsubscribe();
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      supabase.removeChannel(channel);
     };
-  }, [room, phase, supabaseMissing, balls, username]);
+  }, [
+    room,
+    phase,
+    supabaseMissing,
+    balls,
+    username,
+    requestSync,
+    myGroup,
+    opponentGroup,
+    isMyTurn,
+  ]);
 
   const handleShoot = useCallback(
     (velocity: { x: number; y: number }) => {
@@ -211,7 +344,6 @@ export default function PoolGame() {
       if (!isMoving) {
         cpuThinkingRef.current = true;
         const timer = setTimeout(() => {
-          setIsCPUMoving(true);
           const move = calculateCPUMove(
             balls,
             opponentGroup,
@@ -223,7 +355,6 @@ export default function PoolGame() {
             setIsMyTurn(true);
           }
           cpuThinkingRef.current = false;
-          setIsCPUMoving(false);
         }, 1500);
         return () => {
           clearTimeout(timer);
@@ -442,8 +573,16 @@ export default function PoolGame() {
                   >
                     {username[0].toUpperCase()}
                     {myGroup !== "none" && (
-                      <div className="absolute -bottom-2 bg-white text-black text-[8px] px-2 py-0.5 rounded-full font-black uppercase shadow-lg border border-black/10">
-                        {myGroup}s
+                      <div
+                        className={`absolute -bottom-3 px-3 py-1 rounded-full shadow-lg border-2 border-white/20 flex items-center gap-1 ${
+                          myGroup === "solid"
+                            ? "bg-red-600"
+                            : "bg-yellow-400 text-black"
+                        }`}
+                      >
+                        <span className="text-[10px] font-black uppercase">
+                          {myGroup}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -452,8 +591,10 @@ export default function PoolGame() {
                   </div>
                 </div>
 
-                <div className="text-2xl font-black italic text-white/10 tracking-tighter uppercase select-none">
-                  VS
+                <div className="flex flex-col items-center gap-2">
+                  <div className="text-2xl font-black italic text-white/10 tracking-tighter uppercase select-none">
+                    VS
+                  </div>
                 </div>
 
                 <div
@@ -464,46 +605,86 @@ export default function PoolGame() {
                   }`}
                 >
                   <div
-                    className={`w-16 h-16 rounded-full bg-linear-to-br from-nexus-blue to-nexus-violet border-4 ${
+                    className={`w-16 h-16 rounded-full bg-linear-to-br from-purple-400 to-purple-600 border-4 ${
                       !isMyTurn
                         ? "border-white animate-pulse"
                         : "border-transparent"
                     } flex items-center justify-center text-2xl font-black text-white shadow-2xl relative`}
                   >
-                    {isCPU ? "🤖" : room?.opponent?.[0]?.toUpperCase() || "O"}
-                    {isCPUMoving && (
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.5 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="absolute -top-2 -right-2 bg-nexus-blue px-2 py-0.5 rounded-full border border-white/20 text-[6px] font-black uppercase tracking-tighter"
-                      >
-                        Thinking...
-                      </motion.div>
-                    )}
+                    {!isCPU && room ? room?.opponent?.[0] || "O" : "🤖"}
+
                     {opponentGroup !== "none" && (
-                      <div className="absolute -bottom-2 bg-white text-black text-[8px] px-2 py-0.5 rounded-full font-black uppercase shadow-lg border border-black/10">
-                        {opponentGroup}s
+                      <div
+                        className={`absolute -bottom-3 px-3 py-1 rounded-full shadow-lg border-2 border-white/20 flex items-center gap-1 ${
+                          opponentGroup === "solid"
+                            ? "bg-red-600 text-white"
+                            : "bg-yellow-400 text-black"
+                        }`}
+                      >
+                        <span className="text-[10px] font-black uppercase">
+                          {opponentGroup}
+                        </span>
                       </div>
                     )}
                   </div>
                   <div className="text-[10px] font-black text-white uppercase tracking-widest">
-                    {isCPU ? "CPU BOT" : room?.opponent || "Opponent"}
+                    {isCPU ? "CPU Bot" : room?.opponent || "Opponent"}
                   </div>
                 </div>
               </div>
-
-              <div className="absolute right-6 top-1/2 -translate-y-1/2 text-[8px] font-black text-green-500 uppercase tracking-widest bg-green-500/10 px-3 py-1.5 rounded-full border border-green-500/20 z-10">
-                {isCPU ? "PRACTICE" : "LIVE"}
-              </div>
             </div>
 
-            <PoolBoard
-              balls={balls}
-              onShoot={handleShoot}
-              isMyTurn={isMyTurn}
-              onStateUpdate={handleStateUpdate}
-              myGroup={myGroup}
-            />
+            {/* Instructions Link */}
+            <div className="absolute top-4 right-4 z-20">
+              <button
+                onClick={() => router.push("/instructions/pool")}
+                className="flex items-center gap-2 px-4 py-2 bg-white/5 rounded-full hover:bg-white/10 transition text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-white"
+              >
+                <span>?</span>
+                <span>How to Play</span>
+              </button>
+            </div>
+
+            <div className="w-full relative aspect-2/1 bg-[#1a1a1a] rounded-2xl shadow-2xl border-8 border-[#3a2010] overflow-hidden">
+              <PoolBoard
+                balls={balls}
+                onShoot={(v) => {
+                  if (isCPU || !room) saveHistory();
+                  handleShoot(v);
+                }}
+                isMyTurn={isMyTurn}
+                onStateUpdate={handleStateUpdate}
+                myGroup={myGroup}
+              />
+            </div>
+
+            {/* Undo/Redo Controls */}
+            {(isCPU || !room) && (
+              <div className="flex justify-center gap-4">
+                <button
+                  onClick={undo}
+                  disabled={historyIndex <= 0}
+                  className={`p-4 rounded-full bg-white/10 border border-white/10 transition-all ${
+                    historyIndex > 0
+                      ? "hover:bg-white/20 hover:scale-110"
+                      : "opacity-30 cursor-not-allowed"
+                  }`}
+                >
+                  Undo
+                </button>
+                <button
+                  onClick={redo}
+                  disabled={historyIndex >= history.length - 1}
+                  className={`p-4 rounded-full bg-white/10 border border-white/10 transition-all ${
+                    historyIndex < history.length - 1
+                      ? "hover:bg-white/20 hover:scale-110"
+                      : "opacity-30 cursor-not-allowed"
+                  }`}
+                >
+                  Redo
+                </button>
+              </div>
+            )}
           </motion.div>
         )}
 

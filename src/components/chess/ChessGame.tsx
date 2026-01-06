@@ -69,6 +69,33 @@ export default function ChessGame() {
     };
   }, [supabaseMissing, username]);
 
+  // --- PERSISTENCE & RECOVERY ---
+  useEffect(() => {
+    if (supabaseMissing || !user || phase !== "HUB") return;
+
+    const savedRoom = localStorage.getItem(`chess-room-${user.id}`);
+    if (savedRoom) {
+      try {
+        const roomData = JSON.parse(savedRoom);
+        // Avoid synchronous state update warning
+        setTimeout(() => {
+          setRoom(roomData);
+          setPhase("PLAYING");
+        }, 0);
+      } catch {
+        localStorage.removeItem(`chess-room-${user.id}`);
+      }
+    }
+  }, [supabaseMissing, user, phase]);
+
+  useEffect(() => {
+    if (room && user) {
+      localStorage.setItem(`chess-room-${user.id}`, JSON.stringify(room));
+    } else if (!room && user) {
+      localStorage.removeItem(`chess-room-${user.id}`);
+    }
+  }, [room, user]);
+
   const handleMove = useCallback(
     (from: string, to: string) => {
       if (gameState.isGameOver || opponentLeft) return;
@@ -77,7 +104,8 @@ export default function ChessGame() {
       try {
         const move = chess.move({ from, to, promotion: "q" }); // Default promotion to queen
         if (move) {
-          setChess(new Chess(chess.fen()));
+          const newFen = chess.fen();
+          setChess(new Chess(newFen));
           setGameState(getGameState(chess));
           setLastMove({ from, to });
 
@@ -85,7 +113,7 @@ export default function ChessGame() {
             roomChannelRef.current.send({
               type: "broadcast",
               event: "move",
-              payload: { from, to },
+              payload: { from, to, fen: newFen },
             });
           }
 
@@ -101,17 +129,19 @@ export default function ChessGame() {
   );
 
   const handleRemoteMove = useCallback(
-    (from: string, to: string) => {
+    (from: string, to: string, fen?: string) => {
       try {
-        const move = chess.move({ from, to, promotion: "q" });
-        if (move) {
-          setChess(new Chess(chess.fen()));
-          setGameState(getGameState(chess));
-          setLastMove({ from, to });
+        if (fen) {
+          chess.load(fen);
+        } else {
+          chess.move({ from, to, promotion: "q" });
+        }
+        setChess(new Chess(chess.fen()));
+        setGameState(getGameState(chess));
+        setLastMove({ from, to });
 
-          if (chess.isGameOver()) {
-            setPhase("RESULT");
-          }
+        if (chess.isGameOver()) {
+          setPhase("RESULT");
         }
       } catch (e) {
         console.error("Remote move error:", e);
@@ -120,30 +150,77 @@ export default function ChessGame() {
     [chess]
   );
 
+  // --- SYNC MECHANISM ---
+  const requestSync = useCallback(() => {
+    if (roomChannelRef.current) {
+      roomChannelRef.current.send({
+        type: "broadcast",
+        event: "REQUEST_SYNC",
+        payload: { requester: username },
+      });
+    }
+  }, [username]);
+
   // --- MATCH CHANNEL ---
   useEffect(() => {
     if (!room || phase !== "PLAYING" || supabaseMissing) return;
 
-    const channel = supabase.channel(`chess-game-${room.id}`);
+    const channel = supabase.channel(`chess-game-${room.id}`, {
+      config: { presence: { key: username } },
+    });
     roomChannelRef.current = channel;
 
     channel
       .on("broadcast", { event: "move" }, ({ payload }) => {
-        handleRemoteMove(payload.from, payload.to);
+        handleRemoteMove(payload.from, payload.to, payload.fen);
+      })
+      .on("broadcast", { event: "REQUEST_SYNC" }, ({ payload }) => {
+        if (payload.requester !== username) {
+          channel.send({
+            type: "broadcast",
+            event: "SYNC_STATE",
+            payload: {
+              fen: chess.fen(),
+              lastMove,
+              phase,
+            },
+          });
+        }
+      })
+      .on("broadcast", { event: "SYNC_STATE" }, ({ payload }) => {
+        chess.load(payload.fen);
+        setChess(new Chess(chess.fen()));
+        setGameState(getGameState(chess));
+        setLastMove(payload.lastMove);
+        if (payload.phase === "RESULT") setPhase("RESULT");
       })
       .on("presence", { event: "leave" }, ({ leftPresences }) => {
         if (phaseRef.current === "PLAYING") {
           const anyOpponentLeft = leftPresences.some(
-            (p) => p.username !== username
+            (p) => (p as unknown as { username: string }).username !== username
           );
           if (anyOpponentLeft) {
-            setOpponentLeft(true);
+            setTimeout(() => {
+              const state = channel.presenceState();
+              const isStillThere = Object.values(state).some((presences) =>
+                (presences as unknown as { username: string }[]).some(
+                  (p) => p.username !== username
+                )
+              );
+              if (!isStillThere) {
+                setOpponentLeft(true);
+              }
+            }, 5000);
           }
         }
       })
       .subscribe(async (status) => {
         if (status === "SUBSCRIBED") {
-          await channel.track({ username });
+          await channel.track({
+            username,
+            joined_at: new Date().toISOString(),
+          });
+          requestSync();
         }
       });
 
@@ -151,45 +228,82 @@ export default function ChessGame() {
       channel.unsubscribe();
       roomChannelRef.current = null;
     };
-  }, [room, phase, username, supabaseMissing, handleRemoteMove]);
+  }, [
+    room,
+    phase,
+    username,
+    supabaseMissing,
+    handleRemoteMove,
+    chess,
+    lastMove,
+    requestSync,
+  ]);
 
-  // --- MATCHMAKING ---
+  // --- MATCHMAKING (3-Way Handshake) ---
   useEffect(() => {
     if (phase !== "SEARCHING" || supabaseMissing) return;
 
     const channel = supabase.channel("chess-matchmaking");
 
     channel
-      .on("broadcast", { event: "match" }, ({ payload }) => {
-        if (payload.opponent === username) {
+      .on("broadcast", { event: "match_intent" }, ({ payload }) => {
+        if (payload.target === username) {
           setRoom({
             id: payload.roomId,
             opponent: payload.inviter,
             myColor: "b",
           });
           setPhase("PLAYING");
+          channel.send({
+            type: "broadcast",
+            event: "match_confirm",
+            payload: {
+              roomId: payload.roomId,
+              confirmer: username,
+              target: payload.inviter,
+            },
+          });
+        }
+      })
+      .on("broadcast", { event: "match_confirm" }, ({ payload }) => {
+        if (payload.target === username && phaseRef.current === "SEARCHING") {
+          setRoom({
+            id: payload.roomId,
+            opponent: payload.confirmer,
+            myColor: "w",
+          });
+          setPhase("PLAYING");
         }
       })
       .on("broadcast", { event: "search" }, ({ payload }) => {
-        if (payload.u !== username) {
+        if (payload.u !== username && phaseRef.current === "SEARCHING") {
           const roomId = `chess-${Math.random().toString(36).substr(2, 9)}`;
-          setRoom({ id: roomId, opponent: payload.u, myColor: "w" });
-          setPhase("PLAYING");
-
           channel.send({
             type: "broadcast",
-            event: "match",
-            payload: { roomId, opponent: payload.u, inviter: username },
+            event: "match_intent",
+            payload: { roomId, inviter: username, target: payload.u },
           });
         }
       })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
+          const interval = setInterval(() => {
+            if (phaseRef.current === "SEARCHING") {
+              channel.send({
+                type: "broadcast",
+                event: "search",
+                payload: { u: username },
+              });
+            }
+          }, 2000);
+
           channel.send({
             type: "broadcast",
             event: "search",
             payload: { u: username },
           });
+
+          return () => clearInterval(interval);
         }
       });
 

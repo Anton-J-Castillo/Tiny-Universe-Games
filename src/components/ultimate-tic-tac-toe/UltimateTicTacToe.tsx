@@ -43,6 +43,7 @@ export default function UltimateTicTacToe() {
   const [myRole, setMyRole] = useState<Player | null>(null);
   const [isCPU, setIsCPU] = useState(false);
   const [opponentLeft, setOpponentLeft] = useState(false);
+  const [rejoinData, setRejoinData] = useState<OnlineRoom | null>(null);
 
   const roomChannelRef = useRef<RealtimeChannel | null>(null);
   const phaseRef = useRef<GamePhase>("HUB");
@@ -53,27 +54,59 @@ export default function UltimateTicTacToe() {
     phaseRef.current = phase;
   }, [phase]);
 
-  // --- PRESENCE ---
+  // --- PERSISTENCE & RECOVERY ---
   useEffect(() => {
-    if (supabaseMissing) return;
-    const channel = supabase.channel("ultimate-ttt-presence", {
-      config: { presence: { key: username } },
-    });
+    if (supabaseMissing || !user || phase !== "HUB") return;
 
-    channel
-      .on("presence", { event: "sync" }, () => {
-        setOnlinePlayers(Object.keys(channel.presenceState()).length);
-      })
-      .subscribe(async (status) => {
-        if (status === "SUBSCRIBED") {
-          await channel.track({ online_at: new Date().toISOString() });
+    // Clear any stale game state to prevent ghost player bug
+    const savedRoom = localStorage.getItem(`uttt-room-${user.id}`);
+    if (savedRoom) {
+      try {
+        const roomData = JSON.parse(savedRoom);
+        // Only restore if it's a valid recent game (within last 5 minutes)
+        const savedTime = localStorage.getItem(`uttt-room-time-${user.id}`);
+        const isRecent = savedTime && Date.now() - parseInt(savedTime) < 300000;
+
+        if (isRecent && roomData.opponent && roomData.opponent !== "Player 2") {
+          setRejoinData(roomData);
+        } else {
+          // Clear stale data
+          localStorage.removeItem(`uttt-room-${user.id}`);
+          localStorage.removeItem(`uttt-room-time-${user.id}`);
         }
-      });
+      } catch {
+        localStorage.removeItem(`uttt-room-${user.id}`);
+        localStorage.removeItem(`uttt-room-time-${user.id}`);
+      }
+    }
+  }, [supabaseMissing, user, phase]);
 
-    return () => {
-      channel.unsubscribe();
-    };
-  }, [supabaseMissing, username]);
+  const handleRejoin = () => {
+    if (rejoinData) {
+      setRoom(rejoinData);
+      setMyRole(rejoinData.playerRole);
+      setPhase("PLAYING");
+      setRejoinData(null);
+    }
+  };
+
+  const clearRejoin = () => {
+    if (user) {
+      localStorage.removeItem(`uttt-room-${user.id}`);
+      localStorage.removeItem(`uttt-room-time-${user.id}`);
+    }
+    setRejoinData(null);
+  };
+
+  useEffect(() => {
+    if (room && user) {
+      localStorage.setItem(`uttt-room-${user.id}`, JSON.stringify(room));
+      localStorage.setItem(`uttt-room-time-${user.id}`, Date.now().toString());
+    } else if (!room && user) {
+      localStorage.removeItem(`uttt-room-${user.id}`);
+      localStorage.removeItem(`uttt-room-time-${user.id}`);
+    }
+  }, [room, user]);
 
   // --- GAME LOGIC ---
   const resetGame = useCallback(() => {
@@ -104,6 +137,15 @@ export default function UltimateTicTacToe() {
 
       setBoard(newBoard);
 
+      // determine next player first to avoid stale state in broadcast
+      const nextPlayer = currentPlayer === "X" ? "O" : "X";
+
+      // Determine next active square
+      const smallBoardWinner = checkWinner(newBoard[smallIdx]);
+      const nextActiveSquare = smallBoardWinner !== null ? null : smallIdx;
+
+      setActiveSquare(nextActiveSquare);
+
       // Broadcast move if online and local
       if (room && isLocal && roomChannelRef.current) {
         roomChannelRef.current.send({
@@ -111,15 +153,6 @@ export default function UltimateTicTacToe() {
           event: "move",
           payload: { bigIdx, smallIdx, player: currentPlayer },
         });
-      }
-
-      // Determine next active square
-      const smallBoardWinner = checkWinner(newBoard[smallIdx]);
-      if (smallBoardWinner !== null) {
-        // If the target square is finished, player can go anywhere
-        setActiveSquare(null);
-      } else {
-        setActiveSquare(smallIdx);
       }
 
       // Check overall winner
@@ -130,37 +163,93 @@ export default function UltimateTicTacToe() {
         setWinner(gameWinner);
         setPhase("RESULT");
       } else {
-        setCurrentPlayer((prev) => (prev === "X" ? "O" : "X"));
+        setCurrentPlayer(nextPlayer);
       }
     },
     [board, activeSquare, winner, room, isCPU, currentPlayer, myRole]
   );
 
+  // --- SYNC MECHANISM ---
+  const requestSync = useCallback(() => {
+    if (roomChannelRef.current) {
+      roomChannelRef.current.send({
+        type: "broadcast",
+        event: "REQUEST_SYNC",
+        payload: { requester: username },
+      });
+    }
+  }, [username]);
+
   // --- GAME CHANNEL & PRESENCE ---
   useEffect(() => {
     if (!room || phase !== "PLAYING" || supabaseMissing) return;
 
-    const channel = supabase.channel(`game-${room.id}`);
+    const channel = supabase.channel(`game-${room.id}`, {
+      config: { presence: { key: username } },
+    });
     roomChannelRef.current = channel;
 
     channel
       .on("broadcast", { event: "move" }, ({ payload }) => {
         handleMove(payload.bigIdx, payload.smallIdx, false);
       })
+      .on("broadcast", { event: "opponent_left" }, () => {
+        setOpponentLeft(true);
+      })
+      .on("broadcast", { event: "REQUEST_SYNC" }, ({ payload }) => {
+        if (payload.requester !== username) {
+          // Send current state to the peer who just joined/refreshed
+          channel.send({
+            type: "broadcast",
+            event: "SYNC_STATE",
+            payload: {
+              board,
+              currentPlayer,
+              activeSquare,
+              winner,
+              phase,
+            },
+          });
+        }
+      })
+      .on("broadcast", { event: "SYNC_STATE" }, ({ payload }) => {
+        // Only apply sync if we are the one who needs it (simple heuristic: empty board or specific flag)
+        // For UTTT, if board is initial, we likely need sync
+        setBoard(payload.board);
+        setCurrentPlayer(payload.currentPlayer);
+        setActiveSquare(payload.activeSquare);
+        setWinner(payload.winner);
+        if (payload.phase === "RESULT") setPhase("RESULT");
+      })
       .on("presence", { event: "leave" }, ({ leftPresences }) => {
-        // If anyone leaves and we're playing and they're not us, they're the opponent
         if (phaseRef.current === "PLAYING") {
           const anyOpponentLeft = leftPresences.some(
-            (p) => p.username !== username
+            (p) => (p as unknown as { username: string }).username !== username
           );
           if (anyOpponentLeft) {
-            setOpponentLeft(true);
+            // Wait a bit to see if they really left or just refreshed
+            setTimeout(() => {
+              const state = channel.presenceState();
+              const isStillThere = Object.values(state).some((presences) =>
+                (presences as unknown as { username: string }[]).some(
+                  (p) => p.username !== username
+                )
+              );
+              if (!isStillThere) {
+                setOpponentLeft(true);
+              }
+            }, 5000);
           }
         }
       })
       .subscribe(async (status) => {
         if (status === "SUBSCRIBED") {
-          await channel.track({ username });
+          await channel.track({
+            username,
+            joined_at: new Date().toISOString(),
+          });
+          // Ask for state upon joining
+          requestSync();
         }
       });
 
@@ -168,25 +257,66 @@ export default function UltimateTicTacToe() {
       channel.unsubscribe();
       roomChannelRef.current = null;
     };
-  }, [room, phase, username, supabaseMissing, handleMove]);
+  }, [
+    room,
+    phase,
+    username,
+    supabaseMissing,
+    handleMove,
+    board,
+    currentPlayer,
+    activeSquare,
+    winner,
+    requestSync,
+  ]);
 
   const leaveGame = useCallback(() => {
+    // Broadcast that I'm leaving
+    if (roomChannelRef.current && room) {
+      roomChannelRef.current.send({
+        type: "broadcast",
+        event: "opponent_left",
+      });
+    }
     setRoom(null);
     setIsCPU(false);
     setMyRole(null);
     setPhase("HUB");
     resetGame();
-  }, [resetGame]);
+  }, [resetGame, room]);
 
-  // --- MATCHMAKING ---
+  // --- GLOBAL PRESENCE (Online Count) ---
+  useEffect(() => {
+    if (supabaseMissing) return;
+    const channel = supabase.channel("ultimate-ttt-presence", {
+      config: { presence: { key: username } },
+    });
+
+    channel
+      .on("presence", { event: "sync" }, () => {
+        setOnlinePlayers(Object.keys(channel.presenceState()).length);
+      })
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          await channel.track({ online_at: new Date().toISOString() });
+        }
+      });
+
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [supabaseMissing, username]);
+
+  // --- MATCHMAKING (3-Way Handshake) ---
   useEffect(() => {
     if (phase !== "SEARCHING" || supabaseMissing) return;
 
     const channel = supabase.channel("ultimate-ttt-matchmaking");
 
     channel
-      .on("broadcast", { event: "match" }, ({ payload }) => {
-        if (payload.opponent === username) {
+      .on("broadcast", { event: "match_intent" }, ({ payload }) => {
+        // Someone wants to match with me!
+        if (payload.target === username) {
           setRoom({
             id: payload.roomId,
             opponent: payload.inviter,
@@ -194,29 +324,63 @@ export default function UltimateTicTacToe() {
           });
           setMyRole("O");
           setPhase("PLAYING");
+
+          // Confirm back
+          channel.send({
+            type: "broadcast",
+            event: "match_confirm",
+            payload: {
+              roomId: payload.roomId,
+              confirmer: username,
+              target: payload.inviter,
+            },
+          });
+        }
+      })
+      .on("broadcast", { event: "match_confirm" }, ({ payload }) => {
+        // My invite was accepted!
+        if (payload.target === username && phaseRef.current === "SEARCHING") {
+          setRoom({
+            id: payload.roomId,
+            opponent: payload.confirmer,
+            playerRole: "X",
+          });
+          setMyRole("X");
+          setPhase("PLAYING");
         }
       })
       .on("broadcast", { event: "search" }, ({ payload }) => {
-        if (payload.u !== username) {
+        // Someone is searching, I'll invite them
+        if (payload.u !== username && phaseRef.current === "SEARCHING") {
           const roomId = `uttt-${Math.random().toString(36).substr(2, 9)}`;
-          setRoom({ id: roomId, opponent: payload.u, playerRole: "X" });
-          setMyRole("X");
-          setPhase("PLAYING");
 
           channel.send({
             type: "broadcast",
-            event: "match",
-            payload: { roomId, opponent: payload.u, inviter: username },
+            event: "match_intent",
+            payload: { roomId, inviter: username, target: payload.u },
           });
         }
       })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
+          // Periodically broadcast search
+          const interval = setInterval(() => {
+            if (phaseRef.current === "SEARCHING") {
+              channel.send({
+                type: "broadcast",
+                event: "search",
+                payload: { u: username },
+              });
+            }
+          }, 2000);
+
           channel.send({
             type: "broadcast",
             event: "search",
             payload: { u: username },
           });
+
+          return () => clearInterval(interval);
         }
       });
 
@@ -485,6 +649,50 @@ export default function UltimateTicTacToe() {
               >
                 Return to Base
               </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Rejoin Prompt */}
+      <AnimatePresence>
+        {rejoinData && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-6"
+          >
+            <motion.div
+              initial={{ scale: 0.9, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              className="bg-nexus-dark border border-white/10 p-8 rounded-[2rem] text-center shadow-2xl space-y-6 max-w-sm w-full"
+            >
+              <div className="text-4xl animate-spin-slow">🔄</div>
+              <h2 className="text-2xl font-black italic tracking-tighter text-white uppercase">
+                Rejoin Request
+              </h2>
+              <p className="text-gray-400 text-sm">
+                Found active signal with{" "}
+                <span className="text-nexus-blue font-bold">
+                  {rejoinData.opponent}
+                </span>
+              </p>
+
+              <div className="grid grid-cols-2 gap-4 pt-2">
+                <button
+                  onClick={clearRejoin}
+                  className="px-6 py-4 bg-white/5 hover:bg-white/10 text-gray-400 rounded-xl font-bold uppercase tracking-widest text-xs transition-colors"
+                >
+                  Dismiss
+                </button>
+                <button
+                  onClick={handleRejoin}
+                  className="px-6 py-4 bg-nexus-blue text-white hover:bg-nexus-blue/80 rounded-xl font-black uppercase tracking-widest text-xs transition-colors shadow-lg shadow-nexus-blue/20"
+                >
+                  Reconnect
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}

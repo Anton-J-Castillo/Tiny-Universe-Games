@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { BookOpen } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -17,6 +18,7 @@ interface GameCardProps {
   image?: string;
   onlineCount?: number;
   isComingSoon?: boolean;
+  instructionSlug?: string;
 }
 
 export default function GameCard({
@@ -27,20 +29,28 @@ export default function GameCard({
   image,
   onlineCount,
   isComingSoon,
+  instructionSlug,
 }: GameCardProps) {
-  const CardWrapper = isComingSoon ? "div" : Link;
-
   return (
-    <CardWrapper
-      href={isComingSoon ? undefined : (href as any)}
-      className={`group block h-full ${
+    <div
+      className={`group block h-full relative ${
         isComingSoon ? "cursor-not-allowed" : ""
       }`}
     >
       <Card className="relative h-full overflow-hidden border-border/50 bg-card/50 backdrop-blur-sm transition-all duration-300 hover:border-primary/50 hover:bg-card hover:shadow-2xl hover:shadow-primary/20 hover:-translate-y-1 flex flex-col">
+        {/* Main Link Overlay */}
+        {!isComingSoon && (
+          <Link
+            href={href}
+            className="absolute inset-0 z-10 focus:outline-none"
+          >
+            <span className="sr-only">Play {title}</span>
+          </Link>
+        )}
+
         {/* Live Indicator */}
         {typeof onlineCount === "number" && (
-          <div className="absolute top-4 right-4 z-10 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-black text-white backdrop-blur-md border border-white/10">
+          <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-black text-white backdrop-blur-md border border-white/10 pointer-events-none">
             <span className="relative flex h-1.5 w-1.5">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75"></span>
               <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-green-500"></span>
@@ -48,6 +58,18 @@ export default function GameCard({
             {onlineCount} ONLINE
           </div>
         )}
+
+        {/* Instruction Button */}
+        {instructionSlug && (
+          <Link
+            href={`/instructions/${instructionSlug}`}
+            className="absolute top-4 left-4 z-20 p-2 bg-nexus-dark/60 backdrop-blur-md border border-white/10 rounded-full hover:bg-nexus-cyan/20 hover:border-nexus-cyan hover:text-nexus-cyan text-gray-400 transition-all duration-300 group/btn"
+            title="How to Play"
+          >
+            <BookOpen className="w-4 h-4" />
+          </Link>
+        )}
+
         {/* Decorative Gradient Background */}
         <div
           className={`absolute inset-0 opacity-0 transition-opacity duration-500 group-hover:opacity-10 ${gradient}`}
@@ -90,7 +112,8 @@ export default function GameCard({
           </div>
         )}
 
-        <div className="flex flex-col flex-1">
+        {/* Content */}
+        <div className="flex flex-col flex-1 relative z-10 pointer-events-none">
           <CardHeader>
             <CardTitle className="text-2xl font-bold bg-linear-to-r from-white to-gray-400 bg-clip-text text-transparent group-hover:from-primary group-hover:to-accent transition-all duration-300">
               {title}
@@ -133,6 +156,6 @@ export default function GameCard({
 
         <div className="absolute -right-12 -bottom-12 h-40 w-40 rounded-full bg-primary/20 blur-3xl transition-all duration-500 group-hover:bg-accent/20" />
       </Card>
-    </CardWrapper>
+    </div>
   );
 }

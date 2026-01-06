@@ -5,8 +5,11 @@ import { motion, AnimatePresence } from "framer-motion";
 import { supabase } from "@/lib/supabase";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { useAuth } from "@/components/auth/AuthContext";
+import { useRouter } from "next/navigation";
 import DrawingCanvas from "./DrawingCanvas";
 import { DRAW_WORDS, DrawWord } from "@/lib/draw-it/words";
+import ReconnectModal from "../common/ReconnectModal";
+import ConfirmModal from "../common/ConfirmModal";
 
 type GamePhase = "HOME" | "LOBBY" | "PLAYING" | "RESULT";
 
@@ -20,7 +23,7 @@ interface DrawPath {
   points: { x: number; y: number }[];
   color: string;
   width: number;
-  tool: "pencil" | "marker" | "eraser";
+  tool: "pencil" | "marker" | "eraser" | "bucket";
 }
 
 interface PresenceState {
@@ -41,6 +44,7 @@ interface Room {
 
 export default function DrawItGame() {
   const { user } = useAuth();
+  const router = useRouter();
   const username =
     user?.user_metadata?.username || user?.email?.split("@")[0] || "Guest";
 
@@ -66,6 +70,90 @@ export default function DrawItGame() {
   const [roomPass, setRoomPass] = useState("");
   const [isPrivate, setIsPrivate] = useState(false);
   const [hostLeft, setHostLeft] = useState(false);
+  const [previousWord, setPreviousWord] = useState<string | null>(null);
+  const [wordChoices, setWordChoices] = useState<DrawWord[]>([]);
+
+  // --- RECONNECT LOGIC ---
+  const [showReconnect, setShowReconnect] = useState(false);
+  const [rejoinData, setRejoinData] = useState<{
+    currentRoom: Room;
+    phase: GamePhase;
+    score: number;
+    isHost: boolean;
+    username: string;
+    drawer: string | null;
+    currentWord: DrawWord | null;
+    timeLeft: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const savedState = localStorage.getItem("draw-it-state");
+    if (savedState) {
+      try {
+        const parsed = JSON.parse(savedState);
+        if (user && parsed.username === username) {
+          setTimeout(() => {
+            setRejoinData(parsed);
+            setShowReconnect(true);
+          }, 0);
+        }
+      } catch {
+        localStorage.removeItem("draw-it-state");
+      }
+    }
+  }, [user, username]);
+
+  const handleReconnect = () => {
+    if (rejoinData) {
+      setCurrentRoom(rejoinData.currentRoom);
+      setPhase(rejoinData.phase);
+      setScore(rejoinData.score);
+      if (rejoinData.isHost) {
+        setDrawer(rejoinData.drawer);
+        setCurrentWord(rejoinData.currentWord);
+        setTimeLeft(rejoinData.timeLeft);
+      }
+      setShowReconnect(false);
+      setRejoinData(null);
+    }
+  };
+
+  const declineReconnect = () => {
+    localStorage.removeItem("draw-it-state");
+    setShowReconnect(false);
+    setRejoinData(null);
+  };
+
+  useEffect(() => {
+    if (currentRoom && user) {
+      localStorage.setItem(
+        "draw-it-state",
+        JSON.stringify({
+          username,
+          currentRoom,
+          phase,
+          score,
+          isHost: currentRoom.host === username,
+          drawer,
+          currentWord,
+          timeLeft,
+        })
+      );
+    } else {
+      localStorage.removeItem("draw-it-state");
+    }
+  }, [
+    currentRoom,
+    phase,
+    score,
+    drawer,
+    currentWord,
+    timeLeft,
+    username,
+    user,
+  ]);
 
   const supabaseMissing = !process.env.NEXT_PUBLIC_SUPABASE_URL;
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -158,6 +246,23 @@ export default function DrawItGame() {
       .on("broadcast", { event: "guess" }, ({ payload }) => {
         setGuesses((prev) => [...prev, payload]);
       })
+      .on("broadcast", { event: "word_reveal" }, ({ payload }) => {
+        setPreviousWord(payload.word);
+      })
+      .on("broadcast", { event: "word_choices" }, ({ payload }) => {
+        setDrawer(payload.drawer);
+        setWordChoices(payload.choices);
+        setCurrentWord(null);
+        setPhase("PLAYING");
+        setTimeLeft(60);
+        setGuesses([]);
+        setClearTrigger((prev) => prev + 1);
+        setPreviousWord(null);
+      })
+      .on("broadcast", { event: "word_selected" }, ({ payload }) => {
+        setCurrentWord(payload.word);
+        setWordChoices([]);
+      })
       .on("broadcast", { event: "next_turn" }, ({ payload }) => {
         setDrawer(payload.drawer);
         setCurrentWord(payload.word);
@@ -165,6 +270,7 @@ export default function DrawItGame() {
         setTimeLeft(payload.time);
         setGuesses([]);
         setClearTrigger((prev) => prev + 1);
+        setPreviousWord(null); // Clear previous word when new turn starts
       })
       .on("broadcast", { event: "host_left" }, () => {
         setHostLeft(true);
@@ -181,11 +287,45 @@ export default function DrawItGame() {
     };
   }, [supabaseMissing, currentRoom, phase, username, score]);
 
+  // --- CLEANUP ON UNMOUNT/PAGE LEAVE ---
+  useEffect(() => {
+    return () => {
+      // If we are navigating away (unmounting), check if we should clear
+      // We only keep state for actual page refreshes (beforeunload)
+      // If unmounting without beforeunload, it's a navigation
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      // This only fires on actual refresh/close
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+
+      // On unmount (navigation), if we are host, notify others
+      if (currentRoom?.host === username && roomChannelRef.current) {
+        roomChannelRef.current.send({
+          type: "broadcast",
+          event: "host_left",
+        });
+        localStorage.removeItem("draw-it-state");
+      } else if (phase === "HOME") {
+        localStorage.removeItem("draw-it-state");
+      }
+    };
+  }, [currentRoom, username, phase]);
+
   // --- HOST GAME LOOP ---
   const isHost = currentRoom?.host === username;
 
   const startNextTurn = useCallback(() => {
     if (!isHost || !currentRoom) return;
+
+    // Save previous word for reveal
+    const prevWord = currentWord?.word || null;
 
     // Sequential rotation
     const sortedPlayers = [...players].sort((a, b) =>
@@ -204,21 +344,51 @@ export default function DrawItGame() {
     const word = DRAW_WORDS[Math.floor(Math.random() * DRAW_WORDS.length)];
 
     if (roomChannelRef.current) {
-      roomChannelRef.current.send({
-        type: "broadcast",
-        event: "next_turn",
-        payload: { drawer: nextDrawer, word, time: 60 },
-      });
+      // Broadcast word reveal first
+      if (prevWord) {
+        roomChannelRef.current.send({
+          type: "broadcast",
+          event: "word_reveal",
+          payload: { word: prevWord },
+        });
+      }
 
-      // Update locally for host immediately
-      setDrawer(nextDrawer);
-      setCurrentWord(word);
-      setPhase("PLAYING");
-      setTimeLeft(60);
-      setGuesses([]);
-      setClearTrigger((prev) => prev + 1);
+      // Then start next turn
+      setTimeout(
+        () => {
+          roomChannelRef.current?.send({
+            type: "broadcast",
+            event: "next_turn",
+            payload: { drawer: nextDrawer, word, time: 60 },
+          });
+
+          // Update locally for host immediately
+          setDrawer(nextDrawer);
+          setCurrentWord(word);
+          setPhase("PLAYING");
+          setTimeLeft(60);
+          setGuesses([]);
+          setClearTrigger((prev) => prev + 1);
+          setPreviousWord(null); // Clear after showing
+        },
+        prevWord ? 3000 : 0
+      ); // Show word for 3 seconds
     }
-  }, [isHost, currentRoom, players, drawer]);
+  }, [isHost, currentRoom, players, drawer, currentWord]);
+
+  const selectWord = (word: DrawWord) => {
+    if (drawer !== username || !roomChannelRef.current) return;
+
+    setCurrentWord(word);
+    setWordChoices([]);
+
+    // Broadcast selected word to all players
+    roomChannelRef.current.send({
+      type: "broadcast",
+      event: "word_selected",
+      payload: { word },
+    });
+  };
 
   useEffect(() => {
     if (phase === "PLAYING" && timeLeft > 0) {
@@ -241,19 +411,32 @@ export default function DrawItGame() {
 
   // --- AUTO-SKIP ROUND ---
   useEffect(() => {
-    if (!isHost || phase !== "PLAYING" || players.length <= 1) return;
+    if (!isHost || phase !== "PLAYING" || players.length <= 1 || !drawer)
+      return;
 
     const correctGuessers = new Set(guesses.filter((g) => g.c).map((g) => g.u));
 
     // Check if everyone except the drawer has guessed correctly
-    const totalGuessers = players.length - 1;
+    const nonDrawerPlayers = players.filter((p) => p.username !== drawer);
+    const totalGuessers = nonDrawerPlayers.length;
+
+    console.log("[AUTO-SKIP DEBUG]", {
+      correctGuessers: Array.from(correctGuessers),
+      correctCount: correctGuessers.size,
+      totalGuessers,
+      nonDrawerPlayers: nonDrawerPlayers.map((p) => p.username),
+      drawer,
+      allGuesses: guesses,
+    });
+
     if (correctGuessers.size >= totalGuessers && totalGuessers > 0) {
+      console.log("[AUTO-SKIP] Triggering auto-skip in 2 seconds");
       const timer = setTimeout(() => {
         startNextTurn();
       }, 2000); // Small delay so people can see the last guess
       return () => clearTimeout(timer);
     }
-  }, [guesses, players, isHost, phase, startNextTurn]);
+  }, [guesses, players, isHost, phase, startNextTurn, drawer]);
 
   // --- ACTIONS ---
   const handleCreateRoom = () => {
@@ -307,6 +490,12 @@ export default function DrawItGame() {
 
     if (roomChannelRef.current) {
       const payload = { u: username, t: myGuess, c: isCorrect };
+      // Broadcast to everyone including host
+      roomChannelRef.current.send({
+        type: "broadcast",
+        event: "guess",
+        payload,
+      });
       // Update locally for sender immediately
       setGuesses((prev) => [...prev, payload]);
       if (isCorrect) {
@@ -324,17 +513,26 @@ export default function DrawItGame() {
     setMyGuess("");
   };
 
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+
   const confirmLeave = () => {
+    if (phase === "HOME") return;
+    setShowLeaveConfirm(true);
+  };
+
+  const handleLeave = () => {
     if (currentRoom && isHost && roomChannelRef.current) {
       roomChannelRef.current.send({
         type: "broadcast",
         event: "host_left",
       });
     }
+    localStorage.removeItem("draw-it-state");
     setPhase("HOME");
     setCurrentRoom(null);
     setPlayers([]);
     setHostLeft(false);
+    setShowLeaveConfirm(false);
   };
 
   if (phase === "HOME") {
@@ -566,6 +764,27 @@ export default function DrawItGame() {
 
   return (
     <div className="flex flex-col gap-6 max-w-7xl mx-auto px-4 py-4 h-full min-h-[800px]">
+      {/* WORD REVEAL OVERLAY */}
+      <AnimatePresence>
+        {previousWord && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.8 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-lg"
+          >
+            <div className="text-center space-y-4">
+              <div className="text-2xl font-bold text-gray-400 uppercase tracking-widest">
+                The word was
+              </div>
+              <div className="text-8xl font-black italic uppercase tracking-tighter text-nexus-cyan drop-shadow-[0_0_30px_rgba(0,255,255,0.5)]">
+                {previousWord}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Game Area */}
       <div className="w-full flex flex-col lg:flex-row gap-8 items-start max-w-7xl mx-auto">
         {/* Scoreboard Sidebar */}
@@ -649,6 +868,33 @@ export default function DrawItGame() {
                 </div>
               </div>
 
+              <button
+                onClick={() => router.push("/instructions/draw-it")}
+                className="px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-widest transition-colors flex items-center gap-2"
+              >
+                <span>📖</span>
+                <span>How to Play</span>
+              </button>
+
+              {isMyTurn && wordChoices.length > 0 && !currentWord && (
+                <div className="flex flex-col gap-2 px-6 py-4 bg-nexus-blue/10 border border-nexus-blue/20 rounded-2xl">
+                  <div className="text-xs font-bold text-gray-400 uppercase tracking-widest text-center mb-2">
+                    Choose Your Word
+                  </div>
+                  <div className="flex gap-2">
+                    {wordChoices.map((choice, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => selectWord(choice)}
+                        className="flex-1 px-4 py-3 bg-nexus-cyan/20 hover:bg-nexus-cyan/40 border border-nexus-cyan/30 hover:border-nexus-cyan rounded-xl text-white font-black uppercase tracking-wider text-sm transition-all hover:scale-105"
+                      >
+                        {choice.word}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {isMyTurn && currentWord && (
                 <div className="px-6 py-1.5 bg-nexus-blue rounded-full text-white text-xs font-black uppercase tracking-[0.2em] shadow-[0_0_20px_rgba(0,100,255,0.4)]">
                   {currentWord.word}
@@ -724,9 +970,7 @@ export default function DrawItGame() {
                 }`}
               >
                 <span className="opacity-40">{g.u}:</span>{" "}
-                <span className="uppercase">
-                  {g.c ? "Guessed correctly!" : g.t}
-                </span>
+                <span className="uppercase">{g.t}</span>
               </motion.div>
             ))}
           </div>
@@ -778,6 +1022,34 @@ export default function DrawItGame() {
           />
         </svg>
       </button>
+      <button
+        onClick={confirmLeave}
+        className="fixed bottom-4 left-4 p-4 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white border border-red-500/20 rounded-2xl transition-all font-black uppercase text-xs z-40"
+      >
+        Leave Game
+      </button>
+
+      <ReconnectModal
+        isOpen={showReconnect}
+        gameName="Draw It"
+        roomCode={rejoinData?.currentRoom?.id || ""}
+        onConfirm={handleReconnect}
+        onDecline={declineReconnect}
+      />
+
+      <ConfirmModal
+        isOpen={showLeaveConfirm}
+        title="Leave Game?"
+        message={
+          isHost
+            ? "You are the host. Leaving will close the room for everyone."
+            : "Are you sure you want to leave the game?"
+        }
+        confirmText="Leave"
+        danger={isHost}
+        onConfirm={handleLeave}
+        onCancel={() => setShowLeaveConfirm(false)}
+      />
     </div>
   );
 }

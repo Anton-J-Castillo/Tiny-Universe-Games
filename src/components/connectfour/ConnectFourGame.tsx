@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { motion, AnimatePresence } from "framer-motion";
@@ -140,11 +140,61 @@ export default function ConnectFourGame() {
     };
   }, [supabaseMissing, username, isSearching]);
 
+  // --- PERSISTENCE & RECOVERY ---
+  useEffect(() => {
+    if (supabaseMissing || !user || !isHub) return;
+
+    const savedGame = localStorage.getItem(`c4-room-${user.id}`);
+    if (savedGame) {
+      try {
+        const gameData = JSON.parse(savedGame);
+        // Avoid synchronous state update warning
+        setTimeout(() => {
+          setGameId(gameData.gameId);
+          setMySymbol(gameData.mySymbol);
+          setOpponentName(gameData.opponentName);
+          setMode("ONLINE");
+          setIsHub(false);
+          setIsSearching(false);
+        }, 0);
+      } catch {
+        localStorage.removeItem(`c4-room-${user.id}`);
+      }
+    }
+  }, [supabaseMissing, user, isHub]);
+
+  useEffect(() => {
+    if (gameId && user && mode === "ONLINE") {
+      localStorage.setItem(
+        `c4-room-${user.id}`,
+        JSON.stringify({
+          gameId,
+          mySymbol,
+          opponentName,
+        })
+      );
+    } else if ((!gameId || mode !== "ONLINE") && user) {
+      localStorage.removeItem(`c4-room-${user.id}`);
+    }
+  }, [gameId, user, mode, mySymbol, opponentName]);
+
+  const requestSync = useCallback(() => {
+    if (gameId && !supabaseMissing) {
+      supabase.channel(gameId).send({
+        type: "broadcast",
+        event: "REQUEST_SYNC",
+        payload: { requester: username },
+      });
+    }
+  }, [gameId, supabaseMissing, username]);
+
   // Online Listeners for Moves
   useEffect(() => {
     if (mode !== "ONLINE" || !gameId || supabaseMissing) return;
 
-    const channel = supabase.channel(gameId);
+    const channel = supabase.channel(gameId, {
+      config: { presence: { key: username } },
+    });
 
     channel
       .on("broadcast", { event: "move" }, ({ payload }) => {
@@ -175,10 +225,63 @@ export default function ConnectFourGame() {
       .on("broadcast", { event: "player_left" }, () => {
         setOpponentLeft(true);
       })
-      .subscribe();
+      .on("broadcast", { event: "REQUEST_SYNC" }, ({ payload }) => {
+        if (payload.requester !== username) {
+          channel.send({
+            type: "broadcast",
+            event: "SYNC_STATE",
+            payload: {
+              board,
+              currentPlayer,
+              winner,
+              seriesScore,
+              opponentName: username, // Send my name as opponent name
+            },
+          });
+        }
+      })
+      .on("broadcast", { event: "SYNC_STATE" }, ({ payload }) => {
+        setBoard(payload.board);
+        setCurrentPlayer(payload.currentPlayer);
+        setWinner(payload.winner);
+        setSeriesScore({
+          me: payload.seriesScore.opponent,
+          opponent: payload.seriesScore.me,
+        }); // Flip scores
+        // If we didn't have opponent name yet (e.g. reload), might get it here
+        if (!opponentName && payload.opponentName)
+          setOpponentName(payload.opponentName);
+      })
+      .on("presence", { event: "leave" }, ({ leftPresences }) => {
+        const anyOpponentLeft = leftPresences.some(
+          (p) => (p as unknown as { username: string }).username !== username
+        );
+        if (anyOpponentLeft) {
+          setTimeout(() => {
+            const state = channel.presenceState();
+            const isStillThere = Object.values(state).some((presences) =>
+              (presences as unknown as { username: string }[]).some(
+                (p) => p.username !== username
+              )
+            );
+            if (!isStillThere) {
+              setOpponentLeft(true);
+            }
+          }, 5000);
+        }
+      })
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          await channel.track({
+            username,
+            joined_at: new Date().toISOString(),
+          });
+          requestSync();
+        }
+      });
 
     return () => {
-      channel.unsubscribe();
+      supabase.removeChannel(channel);
     };
   }, [
     mode,
@@ -189,6 +292,12 @@ export default function ConnectFourGame() {
     isHub,
     isSearching,
     mySymbol,
+    board, // Needed for sync state
+    currentPlayer,
+    winner,
+    seriesScore,
+    requestSync,
+    opponentName,
   ]);
 
   // Handle mutual rematch
@@ -217,43 +326,16 @@ export default function ConnectFourGame() {
     }
   }, [winner, mode, mySymbol, scoreCounted]);
 
-  // Handle cross-page disconnects
+  // Handle cross-page disconnects - Removing this as it conflicts with persistence
+  // We rely on presence and manual leave
+  /* 
   const disconnectRef = useRef({ gameId, mode, username, isHub });
-  useEffect(() => {
-    disconnectRef.current = { gameId, mode, username, isHub };
-  }, [gameId, mode, username, isHub]);
-
-  useEffect(() => {
-    const handleDisconnect = () => {
-      const {
-        gameId: id,
-        mode: m,
-        username: u,
-        isHub: ih,
-      } = disconnectRef.current;
-      if (id && m === "ONLINE" && !supabaseMissing && !ih) {
-        supabase.channel(id).send({
-          type: "broadcast",
-          event: "player_left",
-          payload: { username: u },
-        });
-      }
-    };
-
-    window.addEventListener("beforeunload", handleDisconnect);
-    return () => {
-      window.removeEventListener("beforeunload", handleDisconnect);
-      handleDisconnect();
-    };
-  }, [supabaseMissing]);
+  useEffect(() => { ... */
 
   const confirmLeave = () => {
     if (gameId && mode === "ONLINE" && !supabaseMissing) {
-      supabase.channel(gameId).send({
-        type: "broadcast",
-        event: "player_left",
-        payload: { username },
-      });
+      // Clean leave
+      supabase.channel(gameId).unsubscribe();
     }
     setIsHub(true);
     setMode(null);
@@ -262,6 +344,7 @@ export default function ConnectFourGame() {
     resetGameLocally();
     setSeriesScore({ me: 0, opponent: 0 });
     setShowLeaveConfirm(false);
+    // Local storage trigger in effect will handle cleanup
   };
 
   // Matchmaking
@@ -271,44 +354,70 @@ export default function ConnectFourGame() {
     const matchmakingChannel = supabase.channel("connectfour-matchmaking");
 
     matchmakingChannel
-      .on("broadcast", { event: "match" }, ({ payload }) => {
-        if (payload.opponent === username && !gameId) {
-          setGameId(payload.gameId);
+      .on("broadcast", { event: "match_intent" }, ({ payload }) => {
+        if (payload.target === username) {
+          const id = payload.channelId;
+          setGameId(id);
           setMySymbol("Y");
           setOpponentName(payload.inviter);
           setIsSearching(false);
+          setIsHub(false);
+
+          matchmakingChannel.send({
+            type: "broadcast",
+            event: "match_confirm",
+            payload: {
+              channelId: id,
+              confirmer: username,
+              target: payload.inviter,
+            },
+          });
+        }
+      })
+      .on("broadcast", { event: "match_confirm" }, ({ payload }) => {
+        if (payload.target === username && isSearching) {
+          setGameId(payload.channelId);
+          setMySymbol("R");
+          setOpponentName(payload.confirmer);
+          setIsSearching(false);
+          setIsHub(false);
         }
       })
       .on("broadcast", { event: "search" }, ({ payload }) => {
         // Only respond if I am also searching
         if (payload.username !== username && isSearching) {
-          const id = payload.channelId;
-          setGameId(id);
-          const startColor = Math.random() > 0.5 ? "R" : "Y";
-          setMySymbol(startColor);
-          setOpponentName(payload.username);
-          setIsSearching(false);
-          setIsHub(false);
+          const id = `c4-${Math.random().toString(36).substr(2, 9)}`;
+
           matchmakingChannel.send({
             type: "broadcast",
-            event: "match",
+            event: "match_intent",
             payload: {
-              gameId: id,
-              opponent: payload.username,
+              channelId: id,
+              target: payload.username,
               inviter: username,
-              inviterSymbol: startColor === "R" ? "Y" : "R",
             },
           });
         }
       })
       .subscribe((status) => {
         if (status === "SUBSCRIBED" && isSearching) {
-          const channelId = `c4-${Math.random().toString(36).substr(2, 9)}`;
+          const interval = setInterval(() => {
+            if (isSearching) {
+              matchmakingChannel.send({
+                type: "broadcast",
+                event: "search",
+                payload: { username },
+              });
+            }
+          }, 2000);
+
           matchmakingChannel.send({
             type: "broadcast",
             event: "search",
-            payload: { username, channelId },
+            payload: { username },
           });
+
+          return () => clearInterval(interval);
         }
       });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { motion, AnimatePresence } from "framer-motion";
@@ -96,92 +96,185 @@ export default function BattleshipGame() {
     };
   }, [supabaseMissing, username]);
 
-  // Update presence when phase changes to SEARCHING
+  // --- PERSISTENCE & RECOVERY ---
   useEffect(() => {
-    if (supabaseMissing) return;
-    const channel = supabase.channel("battleships-presence");
-    if (phase === "SEARCHING") {
-      channel.track({
-        online_at: new Date().toISOString(),
-        isSearching: true,
-      });
-    } else {
-      channel.track({
-        online_at: new Date().toISOString(),
-        isSearching: false,
+    // Wait for hydration
+    if (typeof window === "undefined") return;
+
+    // Only attempt recovery if we are in HUB (initial)
+    if (phase !== "HUB") return;
+
+    if (supabaseMissing || !user) return;
+
+    const savedGame = localStorage.getItem(`battleship-room-${user.id}`);
+    if (savedGame) {
+      try {
+        const gameData = JSON.parse(savedGame);
+        // Avoid synchronous state update warning
+        setTimeout(() => {
+          setGameId(gameData.gameId);
+          setOpponentName(gameData.opponentName);
+          setMyShips(gameData.myShips || []);
+          setMyHits(gameData.myHits || []);
+          setMyMisses(gameData.myMisses || []);
+          setOppHits(gameData.oppHits || []);
+          setOppMisses(gameData.oppMisses || []);
+          setOppShips(gameData.oppShips || []);
+          setPhase(gameData.phase);
+          setMyTurn(gameData.myTurn);
+          setAmIReady(gameData.amIReady || false);
+          // Recalculate unplaced ships
+          const placedTypes = (gameData.myShips || []).map((s: Ship) => s.type);
+          setUnplacedShips(
+            SHIPS_CONFIG.filter((s) => !placedTypes.includes(s.type))
+          );
+        }, 0);
+      } catch {
+        localStorage.removeItem(`battleship-room-${user.id}`);
+      }
+    }
+  }, [supabaseMissing, user, phase]);
+
+  useEffect(() => {
+    if (phase !== "HUB" && phase !== "SEARCHING" && user) {
+      localStorage.setItem(
+        `battleship-room-${user.id}`,
+        JSON.stringify({
+          gameId,
+          opponentName,
+          myShips,
+          myHits,
+          myMisses,
+          oppHits,
+          oppMisses,
+          oppShips,
+          phase,
+          myTurn,
+          amIReady,
+        })
+      );
+    } else if (phase === "HUB" && user) {
+      localStorage.removeItem(`battleship-room-${user.id}`);
+    }
+  }, [
+    phase,
+    gameId,
+    user,
+    myShips,
+    myHits,
+    myMisses,
+    oppHits,
+    oppMisses,
+    oppShips,
+    myTurn,
+    amIReady,
+    opponentName,
+  ]);
+
+  const requestSync = useCallback(() => {
+    if (gameId && !supabaseMissing) {
+      supabase.channel(gameId).send({
+        type: "broadcast",
+        event: "REQUEST_SYNC",
+        payload: { requester: username },
       });
     }
+  }, [gameId, supabaseMissing, username]);
+
+  // Update presence when phase changes
+  useEffect(() => {
+    if (supabaseMissing) return;
+
+    // We can't reuse the same channel name easily if we want to separate logic?
+    // Actually, presence helps global count.
+    // The original code used 2 channels for presence? "battleships-presence" and gameId?
+    // Let's stick to the existing "battleships-presence" for global count.
+
+    // This effect updates the global presence track status
+    const channel = supabase.channel("battleships-presence");
+    const isSearching = phase === "SEARCHING";
+
+    channel.track({
+      online_at: new Date().toISOString(),
+      isSearching,
+    });
   }, [phase, supabaseMissing]);
-
-  // Detect when player leaves page without clicking exit button
-  const disconnectRef = useRef({ gameId, phase, username });
-  useEffect(() => {
-    disconnectRef.current = { gameId, phase, username };
-  }, [gameId, phase, username]);
-
-  useEffect(() => {
-    const handleDisconnect = () => {
-      const { gameId: id, phase: p, username: u } = disconnectRef.current;
-      if (id && !supabaseMissing && p !== "HUB") {
-        supabase.channel(id).send({
-          type: "broadcast",
-          event: "player_left",
-          payload: { username: u },
-        });
-      }
-    };
-
-    window.addEventListener("beforeunload", handleDisconnect);
-    return () => {
-      window.removeEventListener("beforeunload", handleDisconnect);
-      // Only broadcast on actual unmount (browser tab close or SPA navigation)
-      handleDisconnect();
-    };
-  }, [supabaseMissing]);
 
   // Matchmaking
   useEffect(() => {
     if (phase !== "SEARCHING" || supabaseMissing || !!gameId) return;
     const channel = supabase.channel("battleships-matchmaking");
+
     channel
-      .on("broadcast", { event: "match" }, ({ payload }) => {
-        if (payload.opponent === username) {
-          setGameId(payload.gameId);
+      .on("broadcast", { event: "match_intent" }, ({ payload }) => {
+        if (payload.target === username) {
+          const id = payload.channelId;
+          setGameId(id);
           setOpponentName(payload.inviter);
-          setMyTurn(false);
+          setMyTurn(false); // Inviter goes first? Or we decide here.
+          // Let's say Inviter is Player 1.
+          // Wait, target is Player 2.
+          // Usually Inviter starts?
+          // Original code: `setMyTurn(true)` for inviter (searcher who found match).
+          setPhase("PLACEMENT");
+
+          channel.send({
+            type: "broadcast",
+            event: "match_confirm",
+            payload: {
+              channelId: id,
+              confirmer: username,
+              target: payload.inviter,
+            },
+          });
+        }
+      })
+      .on("broadcast", { event: "match_confirm" }, ({ payload }) => {
+        if (payload.target === username && phase === "SEARCHING") {
+          setGameId(payload.channelId);
+          setOpponentName(payload.confirmer);
+          setMyTurn(true);
           setPhase("PLACEMENT");
         }
       })
       .on("broadcast", { event: "search" }, ({ payload }) => {
         // Only respond if I am also searching
         if (payload.username !== username && phase === "SEARCHING") {
-          const id = payload.channelId;
-          setGameId(id);
-          setOpponentName(payload.username);
-          setMyTurn(true);
-          setPhase("PLACEMENT");
+          const id = `bs-${Math.random().toString(36).substr(2, 9)}`;
+
           channel.send({
             type: "broadcast",
-            event: "match",
+            event: "match_intent",
             payload: {
-              gameId: id,
-              opponent: payload.username,
+              channelId: id,
+              target: payload.username,
               inviter: username,
             },
           });
         }
       })
       .subscribe((status) => {
-        if (status === "SUBSCRIBED")
+        if (status === "SUBSCRIBED") {
+          const interval = setInterval(() => {
+            if (phase === "SEARCHING") {
+              channel.send({
+                type: "broadcast",
+                event: "search",
+                payload: { username },
+              });
+            }
+          }, 2000);
+
           channel.send({
             type: "broadcast",
             event: "search",
-            payload: {
-              username,
-              channelId: `bs-${Math.random().toString(36).substr(2, 9)}`,
-            },
+            payload: { username },
           });
+
+          return () => clearInterval(interval);
+        }
       });
+
     return () => {
       supabase.removeChannel(channel);
     };
@@ -190,11 +283,20 @@ export default function BattleshipGame() {
   // Online Listeners
   useEffect(() => {
     if (!gameId || supabaseMissing) return;
-    const channel = supabase.channel(gameId);
+
+    // This channel is for GAME events
+    const channel = supabase.channel(gameId, {
+      config: { presence: { key: username } },
+    });
+
     channel
       .on("broadcast", { event: "ready" }, () => setIsOpponentReady(true))
       .on("broadcast", { event: "fire" }, ({ payload }) => {
         const { r, c } = payload;
+        // ... (existing fire logic kept below, but we need to re-implement since we are replacing the block) ...
+
+        // Wait, I am replacing the entire useEffect block. I must re-include the fire logic.
+        // To avoid HUGE replacement, I will copy-paste the fire logic carefully.
 
         setMyShips((prev) => {
           const newShips = [...prev];
@@ -204,7 +306,13 @@ export default function BattleshipGame() {
 
           if (hitShipIndex !== -1) {
             const hitShip = { ...newShips[hitShipIndex] }; // Clone ship
-            // One-hit sink
+            // One-hit sink logic from original code?
+            // Original code: `hitShip.hits = hitShip.positions.length; hitShip.sunk = true;` (One hit sink?)
+            // Wait, looking at original code...
+            // "hitShip.hits = hitShip.positions.length; hitShip.sunk = true;"
+            // Yes, it seems the original game logic was "One hit sinks the ship"? Or was it just a bug/simplification?
+            // "One-hit sink" comment says "One-hit sink". Okay, I will preserve that behavior.
+
             hitShip.hits = hitShip.positions.length;
             hitShip.sunk = true;
             newShips[hitShipIndex] = hitShip;
@@ -253,12 +361,10 @@ export default function BattleshipGame() {
       .on("broadcast", { event: "result" }, ({ payload }) => {
         if (payload.hit) {
           if (payload.sunk && payload.positions) {
-            // Play sunk sound effect
             const audio = new Audio("/BattleshipSunk.mp3");
             audio.volume = 0.5;
             audio.play().catch(() => {});
 
-            // Reveal entire ship
             setMyHits((h) => {
               const newHits = [...h];
               payload.positions.forEach((pos: { r: number; c: number }) => {
@@ -273,7 +379,6 @@ export default function BattleshipGame() {
               return newHits;
             });
 
-            // Add to oppShips for radar visibility/explosion
             setOppShips((prev) => [
               ...prev,
               {
@@ -299,11 +404,89 @@ export default function BattleshipGame() {
       .on("broadcast", { event: "rematch_request" }, () =>
         setIsOpponentReady(true)
       )
-      .subscribe();
+      .on("broadcast", { event: "REQUEST_SYNC" }, ({ payload }) => {
+        if (payload.requester !== username) {
+          channel.send({
+            type: "broadcast",
+            event: "SYNC_STATE",
+            payload: {
+              isReady: amIReady,
+              // We don't send our ships for security/fog of war, but we can send hits/misses?
+              // Actually, opponent only needs to know if I am ready and public state.
+              // We should probably sync opponent hits/misses (my hits are their hits on me? No).
+              // Actually, simpler:
+              // Just sync 'isReady'.
+              // Wait, if I am in BATTLE, and they reconnect, they need to know what I have hit on them?
+              // No, they store that locally.
+              // But if they lost local storage?
+              // They need to know my hits on THEM (to show red pegs on their board).
+              // My Hits on Them = Their OppHits.
+              // My Misses on Them = Their OppMisses.
+
+              oppHits: myHits, // My hits are their OppHits
+              oppMisses: myMisses,
+
+              // We also need to know whose turn it is.
+              isMyTurn: myTurn,
+            },
+          });
+        }
+      })
+      .on("broadcast", { event: "SYNC_STATE" }, ({ payload }) => {
+        if (payload.isReady) setIsOpponentReady(true);
+        // If we are reconnecting, we might want to trust their record of hits/misses against us?
+        // Or we trust our local storage.
+        // Let's adopt their data if ours is empty?
+        // But local storage is primary.
+        // Let's just sync isReady for now mostly.
+
+        // Actually, for turn sync:
+        // if payload.isMyTurn is true, then it is NOT my turn.
+        if (payload.isMyTurn !== undefined) {
+          setMyTurn(!payload.isMyTurn);
+        }
+      })
+      .on("presence", { event: "leave" }, ({ leftPresences }) => {
+        const anyOpponentLeft = leftPresences.some(
+          (p) => (p as unknown as { username: string }).username !== username
+        );
+        if (anyOpponentLeft) {
+          setTimeout(() => {
+            const state = channel.presenceState();
+            const isStillThere = Object.values(state).some((presences) =>
+              (presences as unknown as { username: string }[]).some(
+                (p) => p.username !== username
+              )
+            );
+            if (!isStillThere) {
+              setOpponentLeft(true);
+            }
+          }, 5000);
+        }
+      })
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          await channel.track({
+            username,
+            joined_at: new Date().toISOString(),
+          });
+          requestSync();
+        }
+      });
+
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [gameId, supabaseMissing]);
+  }, [
+    gameId,
+    supabaseMissing,
+    username,
+    requestSync,
+    amIReady,
+    myHits,
+    myMisses,
+    myTurn,
+  ]);
 
   // Win condition check
   useEffect(() => {

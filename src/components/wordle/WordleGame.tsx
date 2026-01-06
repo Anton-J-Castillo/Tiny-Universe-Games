@@ -77,12 +77,18 @@ export default function WordleGame() {
       setTargetWord(word);
       const saved = localStorage.getItem(`wordle-${new Date().toDateString()}`);
       if (saved) {
-        const { guesses: savedGuesses, result } = JSON.parse(saved);
-        setGuesses(savedGuesses);
-        if (result) {
-          setGameOver(true);
-          setGameResult(result);
-        } else {
+        try {
+          const { guesses: savedGuesses, result } = JSON.parse(saved);
+          setGuesses(savedGuesses);
+          if (result) {
+            setGameOver(true);
+            setGameResult(result);
+          } else {
+            setGameOver(false);
+            setGameResult(null);
+          }
+        } catch {
+          setGuesses([]);
           setGameOver(false);
           setGameResult(null);
         }
@@ -92,10 +98,39 @@ export default function WordleGame() {
         setGameResult(null);
       }
     } else {
-      setTargetWord(getRandomWord());
-      setGuesses([]);
-      setGameOver(false);
-      setGameResult(null);
+      // Endless Mode
+      const savedEndless = localStorage.getItem("wordle-endless");
+      if (savedEndless) {
+        try {
+          const {
+            guesses: savedGuesses,
+            targetWord: savedWord,
+            result,
+          } = JSON.parse(savedEndless);
+          if (savedWord) setTargetWord(savedWord);
+          else setTargetWord(getRandomWord());
+
+          setGuesses(savedGuesses || []);
+
+          if (result) {
+            setGameOver(true);
+            setGameResult(result);
+          } else {
+            setGameOver(false);
+            setGameResult(null);
+          }
+        } catch {
+          setTargetWord(getRandomWord());
+          setGuesses([]);
+          setGameOver(false);
+          setGameResult(null);
+        }
+      } else {
+        setTargetWord(getRandomWord());
+        setGuesses([]);
+        setGameOver(false);
+        setGameResult(null);
+      }
       setCurrentGuess("");
     }
     setMessage(null); // Clear any messages when starting a new game
@@ -182,6 +217,15 @@ export default function WordleGame() {
           result,
         })
       );
+    } else {
+      localStorage.setItem(
+        "wordle-endless",
+        JSON.stringify({
+          guesses: newGuesses,
+          targetWord, // Must persist target word for endless!
+          result,
+        })
+      );
     }
   }, [
     currentGuess,
@@ -246,6 +290,7 @@ export default function WordleGame() {
             <button
               onClick={() => {
                 localStorage.removeItem(`wordle-${new Date().toDateString()}`);
+                localStorage.removeItem("wordle-endless");
                 window.location.reload();
               }}
               className="px-3 py-2 rounded-xl text-[8px] font-black bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-all"

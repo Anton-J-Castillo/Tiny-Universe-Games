@@ -98,7 +98,7 @@ export function calculateCPUMove(
 
       if (score > bestScore) {
         bestScore = score;
-        const powerMultiplier = 25; // Moderate power
+        const powerMultiplier = 35; // Increased power for better play
         bestShot = {
           velocity: {
             x: dirToImpact.x * powerMultiplier,
@@ -110,7 +110,7 @@ export function calculateCPUMove(
     }
   }
 
-  // If no clear shot, just hit a target randomly with low power
+  // If no clear shot, just hit a target randomly with MODERATE power to avoid getting stuck
   if (!bestShot && targets.length > 0) {
     const randomTarget = targets[Math.floor(Math.random() * targets.length)];
     const dir = normalize({
@@ -118,7 +118,7 @@ export function calculateCPUMove(
       y: randomTarget.position.y - cueBall.position.y,
     });
     bestShot = {
-      velocity: { x: dir.x * 10, y: dir.y * 10 },
+      velocity: { x: dir.x * 25, y: dir.y * 25 },
       targetBallId: randomTarget.id,
     };
   }

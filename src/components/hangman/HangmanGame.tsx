@@ -378,6 +378,57 @@ export default function HangmanGame() {
 
   const [onlinePlayers, setOnlinePlayers] = useState(0);
 
+  // --- PERSISTENCE & RECOVERY ---
+  useEffect(() => {
+    // Wait for hydration
+    if (typeof window === "undefined") return;
+
+    if (supabaseMissing || !user || !isHub) return;
+
+    const savedGame = localStorage.getItem(`hangman-room-${user.id}`);
+    if (savedGame) {
+      try {
+        const gameData = JSON.parse(savedGame);
+        // Avoid synchronous state update warning
+        setTimeout(() => {
+          setGameId(gameData.gameId);
+          setMyRole(gameData.myRole);
+          setOpponentName(gameData.opponentName);
+          setMode("ONLINE");
+          setIsHub(false);
+          setIsSearching(false);
+        }, 0);
+      } catch {
+        localStorage.removeItem(`hangman-room-${user.id}`);
+      }
+    }
+  }, [supabaseMissing, user, isHub]);
+
+  useEffect(() => {
+    if (gameId && user && mode === "ONLINE") {
+      localStorage.setItem(
+        `hangman-room-${user.id}`,
+        JSON.stringify({
+          gameId,
+          myRole,
+          opponentName,
+        })
+      );
+    } else if ((!gameId || mode !== "ONLINE") && user) {
+      localStorage.removeItem(`hangman-room-${user.id}`);
+    }
+  }, [gameId, user, mode, myRole, opponentName]);
+
+  const requestSync = useCallback(() => {
+    if (gameId && !supabaseMissing) {
+      supabase.channel(gameId).send({
+        type: "broadcast",
+        event: "REQUEST_SYNC",
+        payload: { requester: username },
+      });
+    }
+  }, [gameId, supabaseMissing, username]);
+
   // Presence Tracking
   useEffect(() => {
     if (supabaseMissing) return;
@@ -398,23 +449,17 @@ export default function HangmanGame() {
         }
       });
     return () => {
-      channel.unsubscribe();
+      supabase.removeChannel(channel);
     };
-  }, [
-    mode,
-    gameId,
-    supabaseMissing,
-    resetGameLocally,
-    username,
-    isHub,
-    isSearching,
-  ]);
+  }, [supabaseMissing, username, isSearching, gameId]);
 
   // Online Listeners
   useEffect(() => {
     if (mode !== "ONLINE" || !gameId || supabaseMissing) return;
 
-    const channel = supabase.channel(gameId);
+    const channel = supabase.channel(gameId, {
+      config: { presence: { key: username } },
+    });
 
     channel
       .on("broadcast", { event: "init_word" }, ({ payload }) => {
@@ -422,7 +467,10 @@ export default function HangmanGame() {
         setIsMakerReady(true);
       })
       .on("broadcast", { event: "guess" }, ({ payload }) => {
-        setGuessedLetters((curr) => [...curr, payload.letter]);
+        setGuessedLetters((curr) => {
+          if (curr.includes(payload.letter)) return curr;
+          return [...curr, payload.letter];
+        });
       })
       .on("broadcast", { event: "reset" }, () => {
         resetGameLocally();
@@ -435,10 +483,63 @@ export default function HangmanGame() {
       .on("broadcast", { event: "player_left" }, () => {
         setOpponentLeft(true);
       })
-      .subscribe();
+      .on("broadcast", { event: "REQUEST_SYNC" }, ({ payload }) => {
+        if (payload.requester !== username) {
+          channel.send({
+            type: "broadcast",
+            event: "SYNC_STATE",
+            payload: {
+              currentWord,
+              isMakerReady,
+              guessedLetters,
+              seriesScore,
+              opponentName: username, // Send my name as opponent name
+            },
+          });
+        }
+      })
+      .on("broadcast", { event: "SYNC_STATE" }, ({ payload }) => {
+        setCurrentWord(payload.currentWord);
+        setIsMakerReady(payload.isMakerReady);
+        setGuessedLetters(payload.guessedLetters);
+        // Flip scores for opponent
+        setSeriesScore({
+          me: payload.seriesScore.opponent,
+          opponent: payload.seriesScore.me,
+        });
+        if (!opponentName && payload.opponentName)
+          setOpponentName(payload.opponentName);
+      })
+      .on("presence", { event: "leave" }, ({ leftPresences }) => {
+        const anyOpponentLeft = leftPresences.some(
+          (p) => (p as unknown as { username: string }).username !== username
+        );
+        if (anyOpponentLeft) {
+          setTimeout(() => {
+            const state = channel.presenceState();
+            const isStillThere = Object.values(state).some((presences) =>
+              (presences as unknown as { username: string }[]).some(
+                (p) => p.username !== username
+              )
+            );
+            if (!isStillThere) {
+              setOpponentLeft(true);
+            }
+          }, 5000);
+        }
+      })
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          await channel.track({
+            username,
+            joined_at: new Date().toISOString(),
+          });
+          requestSync();
+        }
+      });
 
     return () => {
-      channel.unsubscribe();
+      supabase.removeChannel(channel);
     };
   }, [
     mode,
@@ -449,6 +550,12 @@ export default function HangmanGame() {
     isHub,
     isSearching,
     myRole,
+    currentWord,
+    isMakerReady,
+    guessedLetters,
+    seriesScore,
+    requestSync,
+    opponentName,
   ]);
 
   // Handle mutual rematch & ROLE SWAP
@@ -497,11 +604,8 @@ export default function HangmanGame() {
 
   const confirmLeave = () => {
     if (gameId && mode === "ONLINE" && !supabaseMissing) {
-      supabase.channel(gameId).send({
-        type: "broadcast",
-        event: "player_left",
-        payload: { username },
-      });
+      // Clean leave
+      supabase.channel(gameId).unsubscribe();
     }
     setIsHub(true);
     setMode(null);
@@ -518,47 +622,109 @@ export default function HangmanGame() {
     const matchmakingChannel = supabase.channel("hangman-matchmaking");
 
     matchmakingChannel
-      .on("broadcast", { event: "match" }, ({ payload }) => {
-        if (payload.opponent === username && !gameId) {
-          setGameId(payload.gameId);
-          setMyRole(payload.inviterRole);
+      .on("broadcast", { event: "match_intent" }, ({ payload }) => {
+        if (payload.target === username) {
+          const id = payload.channelId;
+          setGameId(id);
+          setMyRole(payload.inviterRole === "maker" ? "guesser" : "maker");
           setOpponentName(payload.inviter);
           setIsSearching(false);
+          setIsHub(false);
+
+          matchmakingChannel.send({
+            type: "broadcast",
+            event: "match_confirm",
+            payload: {
+              channelId: id,
+              confirmer: username,
+              target: payload.inviter,
+            },
+          });
+        }
+      })
+      .on("broadcast", { event: "match_confirm" }, ({ payload }) => {
+        if (payload.target === username && isSearching) {
+          // Original inviter gets the confirmation
+          // inviterRole was set in intent, we need to respect it
+          // Wait, we need to know what role we assigned ourselves in intent.
+          // Ideally we store pending role or re-derive.
+          // Simpler: Just rely on payload or consistency.
+          // In search/intent, we sent 'inviterRole'.
+
+          // Actually, we can just infer role if we persist it or check payload if we sent it back?
+          // The simple way: Matchmaking is random. Let's say Inviter is ALWAYS Maker first?
+          // No, we randomizes it.
+          // Limitation: We lost the `myRoleAssigned` from the scope.
+          // Fix: Send `confirmerRole` back or look it up?
+          // Better: In `match_intent`, inviter sent `inviterRole`.
+          // We can't change it now. We should have stored it?
+          // Actually, we can just restart search if unsure, but better is to just pick a role here if not synced
+          // OR: store pending match data in ref.
+          // However, to follow pattern:
+          // The inviter *decided* the roles.
+          // When `match_confirm` comes back, we need to recall what we decided.
+          // Let's rely on standard logic:
+          // We can just re-randomize or default? No, must match.
+          // In intent payload: `inviterRole`. Target becomes opposite.
+          // In confirm payload: we don't have role info.
+          // LET'S CHANGE CONFIRM PAYLOAD TO INCLUDE ROLE?
+          // Or, we can just assume Inviter is Maker if not specified?
+          // Wait, previous code: `setMyRole(payload.inviterRole)` in match event.
+          // In search event: `myRoleAssigned` calculated.
+
+          // Logic fix: The `search` handler below calculates `myRoleAssigned`.
+          // It sends it in `match_intent`.
+          // EXCEPT we are in `match_confirm` listener now. We are the inviter.
+          // We need to know what role we assigned ourselves.
+          // Re-reading original code: `setMyRole(myRoleAssigned)` was called in search handler!
+          // So `myRole` state is ALREADY set correctly by the time we send intent!
+          // SO we don't need to do anything but set GameID and OpponentName.
+
+          setGameId(payload.channelId);
+          setOpponentName(payload.confirmer);
+          setIsSearching(false);
+          setIsHub(false);
         }
       })
       .on("broadcast", { event: "search" }, ({ payload }) => {
         // Only respond if I am also searching
         if (payload.username !== username && isSearching) {
-          const id = payload.channelId;
-          setGameId(id);
+          const id = `hangman-${Math.random().toString(36).slice(2, 11)}`;
           const myRoleAssigned: "maker" | "guesser" =
             Math.random() > 0.5 ? "maker" : "guesser";
-          setMyRole(myRoleAssigned);
-          setOpponentName(payload.username);
-          setIsSearching(false);
-          setIsHub(false);
+          setMyRole(myRoleAssigned); // Set my role immediately
+
           matchmakingChannel.send({
             type: "broadcast",
-            event: "match",
+            event: "match_intent",
             payload: {
-              gameId: id,
-              opponent: payload.username,
+              channelId: id,
+              target: payload.username,
               inviter: username,
-              inviterRole: myRoleAssigned === "maker" ? "guesser" : "maker",
+              inviterRole: myRoleAssigned,
             },
           });
         }
       })
       .subscribe((status) => {
         if (status === "SUBSCRIBED" && isSearching) {
-          const channelId = `hangman-${Math.random()
-            .toString(36)
-            .slice(2, 11)}`;
+          const interval = setInterval(() => {
+            if (isSearching) {
+              matchmakingChannel.send({
+                type: "broadcast",
+                event: "search",
+                payload: { username },
+              });
+            }
+          }, 2000);
+
           matchmakingChannel.send({
             type: "broadcast",
             event: "search",
-            payload: { username, channelId },
+            payload: { username },
           });
+
+          return () => clearInterval(interval);
         }
       });
 
