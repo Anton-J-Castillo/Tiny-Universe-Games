@@ -13,7 +13,14 @@ const INSTRUCTIONS_DATA: Record<
     rules: string[];
     controls: string[];
     tips?: string[];
-    roles?: { name: string; description: string; type: "good" | "evil" }[];
+    roles?: {
+      name: string;
+      description: string;
+      ability?: string;
+      passive?: string;
+      tips?: string;
+      type: "good" | "evil" | "neutral";
+    }[];
     icon: string;
   }
 > = {
@@ -45,39 +52,95 @@ const INSTRUCTIONS_DATA: Record<
     ],
     roles: [
       {
+        name: "Jester",
+        description: "A chaotic wildcard who wants to be ejected.",
+        ability: "None (Passive Playstyle)",
+        passive:
+          "Fool's Gambit: If you are voted out during a meeting, you win instantly and everyone else loses.",
+        tips: "Act suspicious enough to get votes, but not so obvious that people ignore you. Fake tasks poorly or accuse random players.",
+        type: "neutral",
+      },
+      {
         name: "Infiltrator",
-        description:
-          "Sabotage the ship and eliminate the crew. Can kill during Lights Out.",
+        description: "The primary antagonist. Eliminate the crew.",
+        ability:
+          "Sabotage / Kill: Trigger map-wide crises or eliminate crew members during Lights Out.",
+        passive:
+          "Vent Access: Can move quickly through the ventilation system (not yet implemented).",
+        tips: "Use Sabotages to split up groups. fake tasks convincingly. Don't be seen near bodies.",
         type: "evil",
       },
       {
         name: "Assassin",
-        description: "Has one unstoppable kill that bypasses protection.",
+        description: "A specialized killer with a high-stakes weapon.",
+        ability:
+          "Assassinate: Perform one unstoppable kill that bypasses Doctor protection. Only has one use.",
+        passive:
+          "Cold Blooded: Your kills are cleaner but you lack other utility.",
+        tips: "Save your kill for high-value targets like the Seer or Doctor. Don't waste it on a random crewmate.",
+        type: "evil",
+      },
+      {
+        name: "Witch",
+        description: "A disruptor who can block abilities.",
+        ability:
+          "Hex: Curse a player to block their ability usage for the current phase.",
+        passive: "Insight: You know who the other evil players are.",
+        tips: "Hex the Seer during meetings to prevent them from sharing info, or the Doctor to ensure a kill succeeds.",
         type: "evil",
       },
       {
         name: "Crew",
-        description: "Complete tasks to deduce imposters.",
+        description: "The backbone of the ship.",
+        ability: "None",
+        passive:
+          "Task Master: Win by completing all tasks or finding the imposters.",
+        tips: "Stick together in groups. Watch for players faking tasks. Report bodies immediately.",
         type: "good",
       },
       {
         name: "Seer",
-        description: "Can reveal the role of one player per phase.",
+        description: "The information gatherer.",
+        ability:
+          "Scan: Reveal the role of one player per phase. Results are private to you.",
+        passive: "High Value: You are a priority target for Assassins.",
+        tips: "Don't reveal yourself too early. Share information only when you have a solid lead.",
         type: "good",
       },
       {
         name: "Doctor",
-        description: "Can protect one player from death per phase.",
+        description: "The protector of life.",
+        ability:
+          "Shield: Protect one player from death per phase. Cannot protect yourself.",
+        passive: "Medic: You can see if a player is under protection.",
+        tips: "Protect confirmed Crew or the Seer. Rotate your protection to keep the Imposters guessing.",
         type: "good",
       },
       {
         name: "Sheriff",
-        description: "Can kill suspected imposters, but dies if wrong.",
+        description: "The vigilant enforcer.",
+        ability:
+          "Execute: Kill a suspected imposter. If you kill a Crew member, you die instead.",
+        passive: "Vigilante: Your vote counts as double (not yet implemented).",
+        tips: "Only shoot if you are 100% sure. Losing a Sheriff is a huge blow to the Crew.",
         type: "good",
       },
       {
         name: "Detective",
-        description: "Can see movement logs during Lights Out.",
+        description: "The investigator.",
+        ability:
+          "Track: See detailed movement logs during the Lights Out phase.",
+        passive: "Investigator: You notice things others miss.",
+        tips: "Watch for players moving between impossible locations. Catch them in a lie.",
+        type: "good",
+      },
+      {
+        name: "Shaman",
+        description: "The medium between worlds.",
+        ability: "Bond: Link your soul with another player.",
+        passive:
+          "Medium: If your bonded target dies, you know immediately. If you die, you can send one final message from the grave.",
+        tips: "Bond with quiet players to keep tabs on them. Use your final message to reveal the killer.",
         type: "good",
       },
     ],
@@ -272,6 +335,15 @@ export default function InstructionsPage({
   const { slug } = React.use(params);
   const data = INSTRUCTIONS_DATA[slug];
 
+  const [selectedRole, setSelectedRole] = React.useState<{
+    name: string;
+    description: string;
+    ability?: string;
+    passive?: string;
+    tips?: string;
+    type: "good" | "evil" | "neutral";
+  } | null>(null);
+
   if (!data) {
     return (
       <div className="min-h-screen bg-neutral-950 flex flex-col items-center justify-center text-white">
@@ -287,7 +359,7 @@ export default function InstructionsPage({
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white p-6 md:p-12 font-sans selection:bg-cyan-500/30">
+    <div className="min-h-screen bg-[#0a0a0a] text-white p-6 md:p-12 font-sans selection:bg-cyan-500/30 relative">
       <div className="max-w-4xl mx-auto space-y-12">
         {/* Header */}
         <div className="space-y-6">
@@ -326,19 +398,29 @@ export default function InstructionsPage({
                 </span>
                 Classified Roles
               </h2>
-              <div className="grid md:grid-cols-2 gap-4">
+              <p className="text-gray-400 text-sm mb-6 ml-11 -mt-4 italic">
+                Click any role card for detailed intel.
+              </p>
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {data.roles.map((role, i) => (
-                  <div
+                  <button
+                    onClick={() => setSelectedRole(role)}
                     key={i}
-                    className={`p-4 rounded-xl border ${
+                    className={`p-4 rounded-xl border text-left transition-all hover:scale-105 active:scale-95 ${
                       role.type === "evil"
-                        ? "bg-red-500/10 border-red-500/20"
-                        : "bg-blue-500/10 border-blue-500/20"
+                        ? "bg-red-500/10 border-red-500/20 hover:bg-red-500/20"
+                        : role.type === "neutral"
+                        ? "bg-purple-500/10 border-purple-500/20 hover:bg-purple-500/20"
+                        : "bg-blue-500/10 border-blue-500/20 hover:bg-blue-500/20"
                     }`}
                   >
                     <h3
                       className={`font-black uppercase tracking-widest text-sm mb-1 ${
-                        role.type === "evil" ? "text-red-400" : "text-blue-400"
+                        role.type === "evil"
+                          ? "text-red-400"
+                          : role.type === "neutral"
+                          ? "text-purple-400"
+                          : "text-blue-400"
                       }`}
                     >
                       {role.name}
@@ -346,7 +428,7 @@ export default function InstructionsPage({
                     <p className="text-xs text-gray-400 font-medium leading-relaxed">
                       {role.description}
                     </p>
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>
@@ -406,6 +488,98 @@ export default function InstructionsPage({
           </div>
         )}
       </div>
+
+      {/* Role Definiton Modal */}
+      {selectedRole && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div
+            onClick={() => setSelectedRole(null)}
+            className="absolute inset-0 z-0"
+          />
+          <div
+            className={`relative z-10 w-full max-w-lg bg-[#0a0a0a] border rounded-[2rem] p-8 shadow-2xl animate-in zoom-in-95 duration-200 ${
+              selectedRole.type === "evil"
+                ? "border-red-500/30 shadow-red-900/20"
+                : selectedRole.type === "neutral"
+                ? "border-purple-500/30 shadow-purple-900/20"
+                : "border-blue-500/30 shadow-blue-900/20"
+            }`}
+          >
+            <div className="flex justify-between items-start mb-6">
+              <div>
+                <h3
+                  className={`text-3xl font-black uppercase italic tracking-tighter ${
+                    selectedRole.type === "evil"
+                      ? "text-red-500"
+                      : selectedRole.type === "neutral"
+                      ? "text-purple-500"
+                      : "text-blue-500"
+                  }`}
+                >
+                  {selectedRole.name}
+                </h3>
+                <span
+                  className={`text-xs font-bold uppercase tracking-widest px-2 py-1 rounded border ${
+                    selectedRole.type === "evil"
+                      ? "bg-red-500/10 border-red-500/30 text-red-400"
+                      : selectedRole.type === "neutral"
+                      ? "bg-purple-500/10 border-purple-500/30 text-purple-400"
+                      : "bg-blue-500/10 border-blue-500/30 text-blue-400"
+                  }`}
+                >
+                  {selectedRole.type}
+                </span>
+              </div>
+              <button
+                onClick={() => setSelectedRole(null)}
+                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition-colors"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-6">
+              <div>
+                <h4 className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">
+                  Description
+                </h4>
+                <p className="text-lg text-white font-medium">
+                  {selectedRole.description}
+                </p>
+              </div>
+
+              {selectedRole.ability && (
+                <div className="p-4 bg-white/5 rounded-xl border border-white/5">
+                  <h4 className="text-xs font-bold text-nexus-blue uppercase tracking-widest mb-1">
+                    Active Ability
+                  </h4>
+                  <p className="text-gray-300">{selectedRole.ability}</p>
+                </div>
+              )}
+
+              {selectedRole.passive && (
+                <div className="p-4 bg-white/5 rounded-xl border border-white/5">
+                  <h4 className="text-xs font-bold text-emerald-500 uppercase tracking-widest mb-1">
+                    Passive Effect
+                  </h4>
+                  <p className="text-gray-300">{selectedRole.passive}</p>
+                </div>
+              )}
+
+              {selectedRole.tips && (
+                <div>
+                  <h4 className="text-xs font-bold text-yellow-500 uppercase tracking-widest mb-2">
+                    Combat Tips
+                  </h4>
+                  <p className="text-sm text-gray-400 italic">
+                    “{selectedRole.tips}”
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
