@@ -492,6 +492,18 @@ export default function InfiltratorGame() {
           });
         }
       })
+      .on("broadcast", { event: "PLAYER_READY" }, ({ payload }) => {
+        setRoom((prev) =>
+          prev
+            ? {
+                ...prev,
+                readyPlayers: Array.from(
+                  new Set([...prev.readyPlayers, payload.playerId])
+                ),
+              }
+            : null
+        );
+      })
       .on("broadcast", { event: "TASK_COMPLETED" }, ({ payload }) => {
         setRoom((prev) =>
           prev
