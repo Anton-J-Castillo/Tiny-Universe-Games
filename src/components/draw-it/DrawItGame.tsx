@@ -555,7 +555,7 @@ export default function DrawItGame() {
       <div className="flex flex-col gap-8 max-w-6xl mx-auto px-4 py-8 relative">
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-4xl font-black text-white italic tracking-tighter uppercase mb-2">
+            <h1 className="text-3xl md:text-4xl font-black text-white italic tracking-tighter uppercase mb-2">
               Draw It <span className="text-nexus-violet">Online</span>
             </h1>
             <p className="text-gray-500 font-bold uppercase text-[10px] tracking-widest flex items-center gap-2">
@@ -700,7 +700,7 @@ export default function DrawItGame() {
       <div className="flex flex-col gap-8 max-w-4xl mx-auto px-4 py-8 relative">
         <div className="flex justify-between items-center bg-white/5 p-8 rounded-3xl border border-white/10 shadow-2xl relative overflow-hidden">
           <div className="relative z-10">
-            <h2 className="text-4xl font-black text-white italic uppercase tracking-tighter mb-1">
+            <h2 className="text-3xl md:text-4xl font-black text-white italic uppercase tracking-tighter mb-1">
               {currentRoom?.name}
             </h2>
             <p className="text-gray-500 font-bold uppercase text-xs tracking-widest">
@@ -799,7 +799,7 @@ export default function DrawItGame() {
               <div className="text-2xl font-bold text-gray-400 uppercase tracking-widest">
                 The word was
               </div>
-              <div className="text-8xl font-black italic uppercase tracking-tighter text-nexus-cyan drop-shadow-[0_0_30px_rgba(0,255,255,0.5)]">
+              <div className="text-5xl md:text-8xl font-black italic uppercase tracking-tighter text-nexus-cyan drop-shadow-[0_0_30px_rgba(0,255,255,0.5)]">
                 {previousWord}
               </div>
             </div>

@@ -430,7 +430,7 @@ export default function ConnectFourGame() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-8">
         <div className="text-center space-y-4">
-          <h1 className="text-5xl font-black bg-linear-to-r from-red-500 to-yellow-500 bg-clip-text text-transparent italic tracking-tighter">
+          <h1 className="text-4xl md:text-5xl font-black bg-linear-to-r from-red-500 to-yellow-500 bg-clip-text text-transparent italic tracking-tighter">
             CONNECT FOUR
           </h1>
           <p className="text-gray-400 font-medium italic">
@@ -700,7 +700,7 @@ export default function ConnectFourGame() {
               className="absolute inset-0 z-40 bg-black/90 backdrop-blur-xl flex flex-col items-center justify-center p-8 text-center"
             >
               <h2
-                className={`text-6xl sm:text-8xl font-black mb-2 italic tracking-tighter ${
+                className={`text-4xl sm:text-8xl font-black mb-2 italic tracking-tighter ${
                   winner === "R"
                     ? "text-red-500 drop-shadow-[0_0_20px_rgba(239,68,68,0.5)]"
                     : winner === "Y"

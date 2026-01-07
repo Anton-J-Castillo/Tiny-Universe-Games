@@ -465,7 +465,7 @@ export default function TelephoneGame() {
       <div className="flex flex-col gap-8 max-w-6xl mx-auto px-4 py-8">
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-4xl font-black text-white italic tracking-tighter uppercase mb-2">
+            <h1 className="text-3xl md:text-4xl font-black text-white italic tracking-tighter uppercase mb-2">
               Telestrations <span className="text-nexus-cyan">Online</span>
             </h1>
             <p className="text-gray-500 font-bold uppercase text-[10px] tracking-widest flex items-center gap-2">
@@ -575,7 +575,7 @@ export default function TelephoneGame() {
       <div className="flex flex-col gap-8 max-w-4xl mx-auto px-4 py-8">
         <div className="flex justify-between items-center bg-white/5 p-8 rounded-3xl border border-white/10 shadow-2xl relative overflow-hidden">
           <div className="relative z-10">
-            <h2 className="text-4xl font-black text-white italic uppercase tracking-tighter mb-1">
+            <h2 className="text-3xl md:text-4xl font-black text-white italic uppercase tracking-tighter mb-1">
               {room?.name}
             </h2>
             <p className="text-gray-500 font-bold uppercase text-xs tracking-widest">
@@ -668,7 +668,7 @@ export default function TelephoneGame() {
 
   return (
     <div className="min-h-screen bg-nexus-dark text-white font-sans selection:bg-nexus-cyan/30 flex flex-col items-center py-12 px-4">
-      <h1 className="text-6xl font-black italic uppercase tracking-tighter mb-8 bg-linear-to-br from-nexus-cyan to-nexus-blue bg-clip-text text-transparent drop-shadow-lg">
+      <h1 className="text-4xl md:text-6xl font-black italic uppercase tracking-tighter mb-8 bg-linear-to-br from-nexus-cyan to-nexus-blue bg-clip-text text-transparent drop-shadow-lg">
         Telestrations
       </h1>
 

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { InfiltratorRoom, InfiltratorPlayer } from "./types";
+import { InfiltratorRoom, InfiltratorPlayer, InfiltratorRole } from "./types";
 
 interface InfiltratorLobbyProps {
   mode: "HOME" | "LOBBY";
@@ -10,6 +10,9 @@ interface InfiltratorLobbyProps {
   onJoin?: (code: string, password?: string) => void;
   onStart?: () => void;
   onLeave?: () => void;
+  onSettings?: (settings: {
+    forcedRoles: Record<string, InfiltratorRole>;
+  }) => void;
   room?: InfiltratorRoom;
   me?: InfiltratorPlayer;
   username?: string;
@@ -22,6 +25,7 @@ export default function InfiltratorLobby({
   onJoin,
   onStart,
   onLeave,
+  onSettings,
   room,
   me,
   username,
@@ -31,7 +35,12 @@ export default function InfiltratorLobby({
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [roomName, setRoomName] = useState("");
   const [roomPassword, setRoomPassword] = useState("");
+
   const [isPrivate, setIsPrivate] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [forcedRoles, setForcedRoles] = useState<
+    Record<string, import("./types").InfiltratorRole>
+  >({});
 
   // Set default room name when modal opens
   React.useEffect(() => {
@@ -49,7 +58,7 @@ export default function InfiltratorLobby({
         className="flex flex-col items-center justify-center min-h-[80vh] gap-12 p-4"
       >
         <div className="text-center space-y-4">
-          <h1 className="text-7xl font-black italic tracking-tighter text-white uppercase drop-shadow-[0_0_15px_rgba(255,255,255,0.2)]">
+          <h1 className="text-4xl md:text-7xl font-black italic tracking-tighter text-white uppercase drop-shadow-[0_0_15px_rgba(255,255,255,0.2)]">
             INFILTRATOR
           </h1>
           <p className="text-gray-400 font-bold tracking-[0.3em] uppercase text-sm">
@@ -126,7 +135,8 @@ export default function InfiltratorLobby({
                   </div>
                   <div className="text-xs text-gray-500 uppercase tracking-widest">
                     Host:{" "}
-                    {r.players.find((p) => p.id === r.hostId)?.username ||
+                    {r.players?.find((p) => p.id === r.hostId)?.username ||
+                      r.hostName ||
                       "Unknown"}{" "}
                     • Code: {r.code}
                   </div>
@@ -253,13 +263,21 @@ export default function InfiltratorLobby({
             <span className="text-nexus-blue">({room?.players.length})</span>
           </h2>
           {me?.isHost ? (
-            <button
-              onClick={onStart}
-              disabled={(room?.players.length || 0) < 2}
-              className="px-8 py-4 bg-nexus-blue hover:bg-nexus-blue/80 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black uppercase tracking-widest rounded-full shadow-[0_0_20px_rgba(59,130,246,0.5)] hover:scale-105 transition-all"
-            >
-              Start Mission
-            </button>
+            <div className="flex gap-4">
+              <button
+                onClick={() => setShowSettingsModal(true)}
+                className="px-6 py-4 bg-white/10 hover:bg-white/20 text-white font-black uppercase tracking-widest rounded-2xl transition-all"
+              >
+                ⚙️ Settings
+              </button>
+              <button
+                onClick={onStart}
+                disabled={(room?.players.length || 0) < 2}
+                className="px-8 py-4 bg-nexus-blue hover:bg-nexus-blue/80 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black uppercase tracking-widest rounded-full shadow-[0_0_20px_rgba(59,130,246,0.5)] hover:scale-105 transition-all"
+              >
+                Start Mission
+              </button>
+            </div>
           ) : (
             <div className="px-8 py-4 bg-white/10 text-gray-400 font-bold uppercase tracking-widest rounded-full animate-pulse">
               Waiting for Commander...
@@ -315,6 +333,79 @@ export default function InfiltratorLobby({
           ))}
         </div>
       </div>
+
+      {/* SETTINGS MODAL */}
+      {showSettingsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-xl p-6">
+          <motion.div
+            initial={{ scale: 0.9, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            className="bg-nexus-dark border border-white/10 p-8 rounded-[3rem] max-w-2xl w-full space-y-6 max-h-[80vh] overflow-y-auto"
+          >
+            <h2 className="text-3xl font-black italic text-white uppercase mb-4">
+              Mission Settings
+            </h2>
+
+            <div className="space-y-4">
+              <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest">
+                Debug Roles (Force Assignment)
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {room?.players.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between bg-white/5 p-4 rounded-xl"
+                  >
+                    <span className="font-bold text-white">{p.username}</span>
+                    <select
+                      value={forcedRoles[p.id] || ""}
+                      onChange={(e) => {
+                        const val = e.target.value as
+                          | import("./types").InfiltratorRole
+                          | "";
+                        setForcedRoles((prev) => {
+                          const next = { ...prev };
+                          if (!val) delete next[p.id];
+                          else next[p.id] = val;
+                          return next;
+                        });
+                      }}
+                      className="bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs font-bold text-white focus:outline-hidden"
+                    >
+                      <option value="">Auto (Random)</option>
+                      <option value="INFILTRATOR">Infiltrator</option>
+                      <option value="ASSASSIN">Assassin</option>
+                      <option value="CREW">Crew</option>
+                      <option value="SEER">Seer</option>
+                      <option value="DOCTOR">Doctor</option>
+                      <option value="SHERIFF">Sheriff</option>
+                      <option value="DETECTIVE">Detective</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex gap-4 pt-4">
+              <button
+                onClick={() => setShowSettingsModal(false)}
+                className="flex-1 py-3 bg-white/5 border border-white/10 rounded-xl font-black uppercase tracking-widest text-xs text-white hover:bg-white/10 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  onSettings?.({ forcedRoles });
+                  setShowSettingsModal(false);
+                }}
+                className="flex-1 py-3 bg-nexus-blue rounded-xl font-black uppercase tracking-widest text-xs text-white hover:bg-nexus-blue/80 transition-colors"
+              >
+                Save Configuration
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </motion.div>
   );
 }

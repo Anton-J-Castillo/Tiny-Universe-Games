@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { motion, AnimatePresence } from "framer-motion";
+import ReconnectModal from "@/components/common/ReconnectModal";
 
 type WordItem = {
   word: string;
@@ -378,6 +379,12 @@ export default function HangmanGame() {
 
   const [onlinePlayers, setOnlinePlayers] = useState(0);
 
+  const [rejoinData, setRejoinData] = useState<{
+    gameId: string;
+    myRole: Role;
+    opponentName: string;
+  } | null>(null);
+
   // --- PERSISTENCE & RECOVERY ---
   useEffect(() => {
     // Wait for hydration
@@ -391,18 +398,33 @@ export default function HangmanGame() {
         const gameData = JSON.parse(savedGame);
         // Avoid synchronous state update warning
         setTimeout(() => {
-          setGameId(gameData.gameId);
-          setMyRole(gameData.myRole);
-          setOpponentName(gameData.opponentName);
-          setMode("ONLINE");
-          setIsHub(false);
-          setIsSearching(false);
+          // Instead of auto-joining, we set rejoinData to show modal
+          setRejoinData(gameData);
         }, 0);
       } catch {
         localStorage.removeItem(`hangman-room-${user.id}`);
       }
     }
   }, [supabaseMissing, user, isHub]);
+
+  const handleRejoin = () => {
+    if (rejoinData) {
+      setGameId(rejoinData.gameId);
+      setMyRole(rejoinData.myRole);
+      setOpponentName(rejoinData.opponentName);
+      setMode("ONLINE");
+      setIsHub(false);
+      setIsSearching(false);
+      setRejoinData(null);
+    }
+  };
+
+  const declineRejoin = () => {
+    if (user) {
+      localStorage.removeItem(`hangman-room-${user.id}`);
+    }
+    setRejoinData(null);
+  };
 
   useEffect(() => {
     if (gameId && user && mode === "ONLINE") {
@@ -414,9 +436,9 @@ export default function HangmanGame() {
           opponentName,
         })
       );
-    } else if ((!gameId || mode !== "ONLINE") && user) {
-      localStorage.removeItem(`hangman-room-${user.id}`);
     }
+    // We do NOT automatically remove item here on else, because it causes race conditions.
+    // We only remove on explicit leave or decline.
   }, [gameId, user, mode, myRole, opponentName]);
 
   const requestSync = useCallback(() => {
@@ -607,6 +629,10 @@ export default function HangmanGame() {
       // Clean leave
       supabase.channel(gameId).unsubscribe();
     }
+    // Explicitly remove local storage to prevent auto-rejoin
+    if (user) {
+      localStorage.removeItem(`hangman-room-${user.id}`);
+    }
     setIsHub(true);
     setMode(null);
     setGameId(null);
@@ -644,42 +670,6 @@ export default function HangmanGame() {
       })
       .on("broadcast", { event: "match_confirm" }, ({ payload }) => {
         if (payload.target === username && isSearching) {
-          // Original inviter gets the confirmation
-          // inviterRole was set in intent, we need to respect it
-          // Wait, we need to know what role we assigned ourselves in intent.
-          // Ideally we store pending role or re-derive.
-          // Simpler: Just rely on payload or consistency.
-          // In search/intent, we sent 'inviterRole'.
-
-          // Actually, we can just infer role if we persist it or check payload if we sent it back?
-          // The simple way: Matchmaking is random. Let's say Inviter is ALWAYS Maker first?
-          // No, we randomizes it.
-          // Limitation: We lost the `myRoleAssigned` from the scope.
-          // Fix: Send `confirmerRole` back or look it up?
-          // Better: In `match_intent`, inviter sent `inviterRole`.
-          // We can't change it now. We should have stored it?
-          // Actually, we can just restart search if unsure, but better is to just pick a role here if not synced
-          // OR: store pending match data in ref.
-          // However, to follow pattern:
-          // The inviter *decided* the roles.
-          // When `match_confirm` comes back, we need to recall what we decided.
-          // Let's rely on standard logic:
-          // We can just re-randomize or default? No, must match.
-          // In intent payload: `inviterRole`. Target becomes opposite.
-          // In confirm payload: we don't have role info.
-          // LET'S CHANGE CONFIRM PAYLOAD TO INCLUDE ROLE?
-          // Or, we can just assume Inviter is Maker if not specified?
-          // Wait, previous code: `setMyRole(payload.inviterRole)` in match event.
-          // In search event: `myRoleAssigned` calculated.
-
-          // Logic fix: The `search` handler below calculates `myRoleAssigned`.
-          // It sends it in `match_intent`.
-          // EXCEPT we are in `match_confirm` listener now. We are the inviter.
-          // We need to know what role we assigned ourselves.
-          // Re-reading original code: `setMyRole(myRoleAssigned)` was called in search handler!
-          // So `myRole` state is ALREADY set correctly by the time we send intent!
-          // SO we don't need to do anything but set GameID and OpponentName.
-
           setGameId(payload.channelId);
           setOpponentName(payload.confirmer);
           setIsSearching(false);
@@ -787,8 +777,15 @@ export default function HangmanGame() {
   if (isHub) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-8">
+        <ReconnectModal
+          isOpen={!!rejoinData}
+          roomCode={rejoinData?.opponentName || "Unknown"}
+          gameName="Hangman PvP"
+          onConfirm={handleRejoin}
+          onDecline={declineRejoin}
+        />
         <div className="text-center space-y-4">
-          <h1 className="text-5xl font-black bg-linear-to-r from-orange-400 to-red-600 bg-clip-text text-transparent italic tracking-tighter">
+          <h1 className="text-4xl md:text-5xl font-black bg-linear-to-r from-orange-400 to-red-600 bg-clip-text text-transparent italic tracking-tighter">
             HANGMAN
           </h1>
           <p className="text-gray-400 font-medium">Classic or PvP?</p>
@@ -1012,7 +1009,7 @@ export default function HangmanGame() {
               className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/90 backdrop-blur-2xl p-8 text-center"
             >
               <h2
-                className={`text-4xl sm:text-6xl font-black mb-2 italic tracking-tighter ${
+                className={`text-3xl sm:text-6xl font-black mb-2 italic tracking-tighter ${
                   isWinner ? "text-nexus-cyan" : "text-red-500"
                 }`}
               >

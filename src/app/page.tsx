@@ -89,7 +89,7 @@ export default function Home() {
           description="Solve the daily five-letter word in six tries. Climb the leaderboard and show off your vocabulary."
           href="/games/wordle"
           gradient="bg-linear-to-br from-green-500 to-emerald-700"
-          image="/Wordle.png"
+          image="/WordleIcon.png"
           onlineCount={presence.wordle}
           instructionSlug="wordle"
         />
@@ -99,7 +99,7 @@ export default function Home() {
           description="Drop your discs and be the first to connect four! Play against a challenging CPU or battle online."
           href="/games/connectfour"
           gradient="bg-linear-to-br from-nexus-blue to-nexus-cyan"
-          image="/Connect-Four.png"
+          image="/ConnectFourIcon.png"
           onlineCount={presence.connectfour}
           instructionSlug="connect-four"
         />
@@ -119,7 +119,7 @@ export default function Home() {
           description="Unleash your inner artist! Create rooms, draw secret words, and see if your friends can guess them in real-time."
           href="/games/draw-it"
           gradient="bg-linear-to-br from-nexus-violet via-purple-600 to-nexus-blue"
-          image="/Draw-It.png"
+          image="/DrawItIcon.png"
           onlineCount={presence.drawit}
           instructionSlug="draw-it"
         />
@@ -170,7 +170,7 @@ export default function Home() {
           description="Master the angles and command the cloth. A realistic, high-fidelity billiards experience for the Tiny Universe."
           href="/games/pool"
           gradient="bg-linear-to-br from-green-600 via-green-800 to-emerald-950"
-          image="/Pool-Icon.png"
+          image="/8BallPoolIcon.png"
           onlineCount={presence.pool}
           instructionSlug="pool"
         />

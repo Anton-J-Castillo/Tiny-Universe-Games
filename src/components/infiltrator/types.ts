@@ -20,7 +20,10 @@ export type InfiltratorRole =
   | "SHERIFF"
   | "SEER"
   | "DOCTOR"
+  | "SHAMAN"
+  | "WITCH"
   | "DETECTIVE"
+  | "JESTER"
   | "CREW";
 
 export type GameSubPhase = "TASKS" | "LIGHTS_OUT";
@@ -30,7 +33,14 @@ export interface InfiltratorTask {
   name: string;
   room: RoomName;
   completed: boolean;
-  type: "progress" | "wires" | "reaction" | "instructed" | "scrub" | "auth";
+  type:
+    | "progress"
+    | "wires"
+    | "reaction"
+    | "instructed"
+    | "scrub"
+    | "auth"
+    | "word_match";
 }
 
 export interface MovementLog {
@@ -54,17 +64,32 @@ export interface InfiltratorPlayer {
   hasUsedOneTimeAbility: boolean;
   protectedBy?: string; // Player ID
   isRevealed?: boolean;
+  spellTargetId?: string; // For Shaman
+  witchBlockTargetId?: string; // For Witch
+  isWitchBlocked?: boolean; // Temporary state for a phase
+}
+
+export interface ChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  timestamp: string;
 }
 
 export interface InfiltratorRoom {
   code: string;
   name: string;
   hostId: string;
-  status: "LOBBY" | "PLAYING" | "DISCUSSION" | "VOTING" | "ENDED";
+  hostName?: string;
+  status: "LOBBY" | "PLAYING" | "MEETING" | "DISCUSSION" | "VOTING" | "ENDED";
   subPhase: GameSubPhase;
   phaseTimer: number; // Countdown for TASKS or LIGHTS_OUT
   players: InfiltratorPlayer[];
   playerCount: number;
+  totalTasks: number;
+  tasksNeeded: number;
+  readyPlayers: string[];
   isPrivate: boolean;
   settings: {
     impostorCount: number;
@@ -72,6 +97,7 @@ export interface InfiltratorRoom {
     votingTime: number;
     tasksTime: number;
     lightsOutTime: number;
+    forcedRoles?: Record<string, InfiltratorRole>;
   };
   movementLogs: MovementLog[];
   lastKillOutcome?: {
@@ -79,11 +105,13 @@ export interface InfiltratorRoom {
     wasProtected: boolean;
     killerId: string;
   };
+  messages: ChatMessage[];
+  votes: Record<string, string>;
 }
 
 export interface InfiltratorNotification {
   id: string;
-  type: "NOTE" | "ALERT";
+  type: "NOTE" | "ALERT" | "SYSTEM";
   message: string;
   senderId?: string;
   isDropped?: boolean;

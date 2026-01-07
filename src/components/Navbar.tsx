@@ -4,9 +4,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthContext";
 
+import { usePathname } from "next/navigation";
+
 export default function Navbar() {
   const { user, signOut } = useAuth();
+  const pathname = usePathname();
   const username = user?.user_metadata?.username || user?.email?.split("@")[0];
+
+  // Hide navbar during active games
+  if (pathname.includes("/games/infiltrator")) return null;
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 border-b border-white/10 bg-nexus-dark/80 backdrop-blur-md">

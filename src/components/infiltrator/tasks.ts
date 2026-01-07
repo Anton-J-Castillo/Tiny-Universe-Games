@@ -3,8 +3,19 @@ import { RoomName, InfiltratorTask } from "./types";
 export const TASK_POOL: {
   name: string;
   room: RoomName;
-  type: "progress" | "wires" | "reaction" | "instructed" | "scrub" | "auth";
+  type:
+    | "progress"
+    | "wires"
+    | "reaction"
+    | "instructed"
+    | "scrub"
+    | "auth"
+    | "word_match";
 }[] = [
+  { name: "Decrypt Comms Data", room: "Bridge", type: "word_match" },
+  { name: "Inventory Log Link", room: "Storage", type: "word_match" },
+  { name: "Sync Database Fragments", room: "Electrical", type: "word_match" },
+  { name: "Translate Alien Script", room: "Main Hall", type: "word_match" },
   { name: "Authorize Nav-Computer", room: "Bridge", type: "auth" },
   { name: "Verify Star Charts", room: "Bridge", type: "progress" },
   { name: "Realign Warp Coils", room: "Engine", type: "wires" },
