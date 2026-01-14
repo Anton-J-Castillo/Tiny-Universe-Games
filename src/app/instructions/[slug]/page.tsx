@@ -324,6 +324,30 @@ const INSTRUCTIONS_DATA: Record<
       "Click a highlighted square to move the piece.",
     ],
   },
+  "math-arena": {
+    title: "Math Arena",
+    icon: "⚔️",
+    description:
+      "Enter the arena and use the power of mathematics to defeat your foes. Master everything from simple addition to complex calculus!",
+    rules: [
+      "Choose your grade level: K to College+.",
+      "Select your hero: Warrior (High HP) or Archer (High Damage).",
+      "Attack by solving math problems. Higher stamina moves have harder problems!",
+      "Passive Regen: You gain 10 stamina at the start of every turn.",
+      "Rest: Use your turn to recover 30 stamina and 10 HP.",
+      "Win by reducing the opponent's HP to zero.",
+    ],
+    controls: [
+      "Click on an attack to generate a math problem.",
+      "Select the correct answer from the options to strike!",
+      "Click 'Rest' to skip your attack and regain resources.",
+    ],
+    tips: [
+      "Choose the difficulty that matches your current skill for the best experience.",
+      "Archers are glass cannons—strike hard and fast!",
+      "Don't forget to use 'Rest' if you're low on HP or stamina.",
+    ],
+  },
 };
 
 export default function InstructionsPage({

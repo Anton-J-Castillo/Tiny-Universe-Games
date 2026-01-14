@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthContext";
 
 import { usePathname } from "next/navigation";
+import { ThemeToggle } from "./ThemeToggle";
 
 export default function Navbar() {
   const { user, signOut } = useAuth();
@@ -67,6 +68,9 @@ export default function Navbar() {
               </Link>
             </>
           )}
+          <div className="pl-2 border-l border-white/10">
+            <ThemeToggle />
+          </div>
         </div>
       </div>
     </nav>

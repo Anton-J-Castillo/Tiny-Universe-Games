@@ -1,0 +1,428 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { generateProblem, MathProblem } from "./MathProblemGenerator";
+import { GameState } from "./MathArenaGame";
+import Image from "next/image";
+import "katex/dist/katex.min.css";
+import { BlockMath } from "react-katex";
+
+interface Props {
+  gameState: GameState;
+  onEndGame: (winner: "Player" | "Opponent") => void;
+  onQuit: () => void;
+}
+
+interface EntityStats {
+  hp: number;
+  maxHp: number;
+  stamina: number;
+  maxStamina: number;
+}
+
+export default function CombatSystem({ gameState, onEndGame, onQuit }: Props) {
+  const [player, setPlayer] = useState<EntityStats>({
+    hp: gameState.character === "Warrior" ? 120 : 80,
+    maxHp: gameState.character === "Warrior" ? 120 : 80,
+    stamina: 50,
+    maxStamina: 100,
+  });
+
+  const [opponent, setOpponent] = useState<EntityStats>({
+    hp: gameState.opponentCharacter === "Warrior" ? 120 : 80,
+    maxHp: gameState.opponentCharacter === "Warrior" ? 120 : 80,
+    stamina: 50,
+    maxStamina: 100,
+  });
+
+  const [turn, setTurn] = useState<"Player" | "Opponent">("Player");
+  const [currentProblem, setCurrentProblem] = useState<MathProblem | null>(
+    null
+  );
+  const [selectedCost, setSelectedCost] = useState<number | null>(null);
+  const [message, setMessage] = useState("Your turn! Choose an attack.");
+  const [animating, setAnimating] = useState<string | null>(null);
+
+  // Handle Game Over in useEffect to avoid setState during render
+  useEffect(() => {
+    if (!gameState.isGameOver) {
+      if (opponent.hp <= 0) {
+        onEndGame("Player");
+      } else if (player.hp <= 0) {
+        onEndGame("Opponent");
+      }
+    }
+  }, [player.hp, opponent.hp, gameState.isGameOver, onEndGame]);
+
+  const startPlayerTurn = useCallback(() => {
+    setTurn("Player");
+    setPlayer((prev) => ({
+      ...prev,
+      stamina: Math.min(100, prev.stamina + 10),
+    }));
+    setMessage("Your turn! Choose an attack.");
+  }, []);
+
+  const executeOpponentTurn = useCallback(() => {
+    // Passive stamina regen for opponent
+    setOpponent((prev) => ({
+      ...prev,
+      stamina: Math.min(100, prev.stamina + 10),
+    }));
+
+    const costs = [10, 25, 40];
+    const affordableCosts = costs.filter((c) => c <= opponent.stamina);
+
+    if (
+      affordableCosts.length === 0 ||
+      (opponent.hp < opponent.maxHp * 0.4 && Math.random() > 0.5)
+    ) {
+      // Opponent rests
+      setMessage("Opponent is resting...");
+      setOpponent((prev) => ({
+        ...prev,
+        stamina: Math.min(100, prev.stamina + 30),
+        hp: Math.min(prev.maxHp, prev.hp + 10),
+      }));
+      setTimeout(() => {
+        startPlayerTurn();
+      }, 1500);
+      return;
+    }
+
+    const cost =
+      affordableCosts[Math.floor(Math.random() * affordableCosts.length)];
+
+    setAnimating("opponent-attack");
+    setMessage(
+      `Opponent uses ${
+        cost === 10
+          ? "Quick Strike"
+          : cost === 25
+          ? "Power Strike"
+          : "Ultimate Move"
+      }!`
+    );
+
+    setTimeout(() => {
+      const damage =
+        cost * (gameState.opponentCharacter === "Archer" ? 1.5 : 1);
+      setPlayer((prev) => {
+        const newHp = Math.max(0, prev.hp - damage);
+        if (newHp === 0) onEndGame("Opponent");
+        return { ...prev, hp: newHp };
+      });
+      setOpponent((prev) => ({
+        ...prev,
+        stamina: Math.max(0, prev.stamina - cost),
+      }));
+      startPlayerTurn();
+      setAnimating(null);
+    }, 1000);
+  }, [
+    opponent.stamina,
+    opponent.hp,
+    opponent.maxHp,
+    gameState.opponentCharacter,
+    onEndGame,
+    startPlayerTurn,
+  ]);
+
+  useEffect(() => {
+    if (turn === "Opponent" && !gameState.isGameOver) {
+      const timer = setTimeout(() => {
+        executeOpponentTurn();
+      }, 1500);
+      return () => clearTimeout(timer);
+    }
+  }, [turn, gameState.isGameOver, executeOpponentTurn]);
+
+  const handleAttack = (staminaCost: number) => {
+    if (player.stamina < staminaCost) {
+      setMessage("Not enough stamina!");
+      return;
+    }
+    const problem = generateProblem(gameState.grade, staminaCost);
+    setCurrentProblem(problem);
+    setSelectedCost(staminaCost);
+    setMessage("Solve the problem to strike!");
+  };
+
+  const startOpponentTurn = useCallback(() => {
+    setTurn("Opponent");
+  }, []);
+
+  const handleRest = () => {
+    setMessage("Resting... +30 Stamina, +10 HP");
+    setPlayer((prev) => ({
+      ...prev,
+      stamina: Math.min(100, prev.stamina + 30),
+      hp: Math.min(prev.maxHp, prev.hp + 10),
+    }));
+    setTimeout(() => {
+      startOpponentTurn();
+    }, 1000);
+  };
+
+  const submitAnswer = (answer: number) => {
+    if (!currentProblem || !selectedCost) return;
+
+    if (answer === currentProblem.answer) {
+      // Correct!
+      const damage =
+        selectedCost * (gameState.character === "Archer" ? 1.5 : 1);
+      setAnimating("player-attack");
+      setMessage("CRITICAL HIT!");
+
+      setTimeout(() => {
+        setOpponent((prev) => {
+          const newHp = Math.max(0, prev.hp - damage);
+          return { ...prev, hp: newHp };
+        });
+        setPlayer((prev) => ({
+          ...prev,
+          stamina: Math.max(0, prev.stamina - selectedCost),
+        }));
+        startOpponentTurn();
+        setCurrentProblem(null);
+        setSelectedCost(null);
+        setAnimating(null);
+      }, 800);
+    } else {
+      // Wrong!
+      setMessage("MISS! Incorrect answer.");
+      setTimeout(() => {
+        setPlayer((prev) => ({
+          ...prev,
+          stamina: Math.max(0, prev.stamina - selectedCost),
+        }));
+        startOpponentTurn();
+        setCurrentProblem(null);
+        setSelectedCost(null);
+      }, 1500);
+    }
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto py-8 px-4 h-full flex flex-col">
+      {/* Header */}
+      <div className="flex justify-between items-center mb-12">
+        <h2 className="text-2xl font-bold italic tracking-wider text-gray-500">
+          MATH ARENA
+        </h2>
+        <button
+          onClick={onQuit}
+          className="text-red-500 hover:text-red-400 font-bold"
+        >
+          QUIT BATTLE
+        </button>
+      </div>
+
+      {/* Battleground */}
+      <div className="flex-1 grid md:grid-cols-2 gap-12 items-center mb-12 text-white">
+        {/* Player */}
+        <div
+          className={`relative flex flex-col items-center transition-transform duration-300 ${
+            animating === "player-attack" ? "translate-x-12" : ""
+          }`}
+        >
+          <div className="w-full bg-neutral-900/50 p-6 rounded-3xl border border-neutral-800 backdrop-blur-sm">
+            <div className="flex justify-between mb-2 font-bold">
+              <span>YOU ({gameState.character})</span>
+              <span
+                className={
+                  player.hp < player.maxHp * 0.3
+                    ? "text-red-500 animate-pulse"
+                    : ""
+                }
+              >
+                {Math.ceil(player.hp)} HP
+              </span>
+            </div>
+            <div className="h-4 bg-neutral-800 rounded-full overflow-hidden mb-4">
+              <div
+                className="h-full bg-linear-to-r from-emerald-500 to-green-600 transition-all duration-500"
+                style={{ width: `${(player.hp / player.maxHp) * 100}%` }}
+              />
+            </div>
+            <div className="flex justify-between mb-1 text-xs text-gray-500 font-bold">
+              <span>STAMINA</span>
+              <span>{player.stamina}/100</span>
+            </div>
+            <div className="h-2 bg-neutral-800 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-linear-to-r from-blue-500 to-indigo-600 transition-all duration-500"
+                style={{ width: `${player.stamina}%` }}
+              />
+            </div>
+          </div>
+          <div className="mt-8 relative h-64 w-64 bg-neutral-900 rounded-full flex items-center justify-center border-4 border-neutral-800/30 overflow-hidden">
+            <Image
+              src={`/MathArena${gameState.character}.png`}
+              width={192}
+              height={192}
+              className="w-48 h-48 object-contain drop-shadow-2xl"
+              style={{ mixBlendMode: "screen" }}
+              alt="Player"
+            />
+            {animating === "player-attack" && (
+              <div className="absolute inset-0 bg-white/20 rounded-full animate-ping" />
+            )}
+          </div>
+        </div>
+
+        {/* Opponent */}
+        <div
+          className={`relative flex flex-col items-center transition-transform duration-300 ${
+            animating === "opponent-attack" ? "-translate-x-12" : ""
+          }`}
+        >
+          <div className="w-full bg-neutral-900/50 p-6 rounded-3xl border border-neutral-800 backdrop-blur-sm">
+            <div className="flex justify-between mb-2 font-bold">
+              <span>OPPONENT ({gameState.opponentCharacter})</span>
+              <span
+                className={
+                  opponent.hp < opponent.maxHp * 0.3
+                    ? "text-red-500 animate-pulse"
+                    : ""
+                }
+              >
+                {Math.ceil(opponent.hp)} HP
+              </span>
+            </div>
+            <div className="h-4 bg-neutral-800 rounded-full overflow-hidden mb-4">
+              <div
+                className="h-full bg-linear-to-r from-red-500 to-orange-600 transition-all duration-500"
+                style={{ width: `${(opponent.hp / opponent.maxHp) * 100}%` }}
+              />
+            </div>
+            <div className="flex justify-between mb-1 text-xs text-gray-500 font-bold">
+              <span>STAMINA</span>
+              <span>{opponent.stamina}/100</span>
+            </div>
+            <div className="h-2 bg-neutral-800 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-linear-to-r from-red-500/50 to-orange-600/50 transition-all duration-500"
+                style={{ width: `${opponent.stamina}%` }}
+              />
+            </div>
+          </div>
+          <div className="mt-8 relative h-64 w-64 bg-neutral-900 rounded-full flex items-center justify-center border-4 border-neutral-800/30 overflow-hidden">
+            <Image
+              src={`/MathArena${gameState.opponentCharacter}.png`}
+              width={192}
+              height={192}
+              className="w-48 h-48 object-contain drop-shadow-2xl grayscale"
+              style={{ mixBlendMode: "screen" }}
+              alt="Opponent"
+            />
+            {animating === "opponent-attack" && (
+              <div className="absolute inset-0 bg-red-500/20 rounded-full animate-ping" />
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Message Area */}
+      <div className="mb-8 text-center bg-black/40 py-4 rounded-2xl border border-white/5">
+        <p className="text-2xl font-bold animate-pulse text-white">{message}</p>
+      </div>
+
+      {/* Interaction Area */}
+      <div className="bg-neutral-900 p-8 rounded-t-[40px] border-t-2 border-neutral-800 shadow-2xl min-h-[300px] flex flex-col items-center justify-center">
+        {gameState.isGameOver ? (
+          <div className="text-center">
+            <h3 className="text-5xl font-black mb-6 text-white">
+              {gameState.winner === "Player" ? "VICTORY!" : "DEFEAT..."}
+            </h3>
+            <button
+              onClick={onQuit}
+              className="px-12 py-4 bg-white text-black font-black text-xl rounded-2xl hover:bg-gray-200 transition-all"
+            >
+              RETURN TO HUB
+            </button>
+          </div>
+        ) : turn === "Player" ? (
+          !currentProblem ? (
+            <div className="grid grid-cols-4 gap-4 w-full max-w-4xl text-white">
+              <button
+                onClick={() => handleAttack(10)}
+                className="flex flex-col items-center p-6 bg-neutral-800 rounded-3xl border-2 border-transparent hover:border-indigo-500 transition-all group"
+              >
+                <span className="text-3xl mb-2 group-hover:scale-110 transition-transform">
+                  ⚔️
+                </span>
+                <span className="font-bold">Light Strike</span>
+                <span className="text-xs text-gray-500">10 Stamina</span>
+                <span className="text-[10px] text-indigo-400 mt-2">
+                  Dmg: 10/15
+                </span>
+              </button>
+              <button
+                onClick={() => handleAttack(25)}
+                className="flex flex-col items-center p-6 bg-neutral-800 rounded-3xl border-2 border-transparent hover:border-purple-500 transition-all group"
+              >
+                <span className="text-3xl mb-2 group-hover:scale-110 transition-transform">
+                  🔥
+                </span>
+                <span className="font-bold">Heavy Strike</span>
+                <span className="text-xs text-gray-500">25 Stamina</span>
+                <span className="text-[10px] text-purple-400 mt-2">
+                  Dmg: 25/38
+                </span>
+              </button>
+              <button
+                onClick={() => handleAttack(45)}
+                className="flex flex-col items-center p-6 bg-neutral-800 rounded-3xl border-2 border-transparent hover:border-red-500 transition-all group"
+              >
+                <span className="text-3xl mb-2 group-hover:scale-110 transition-transform">
+                  ⚡
+                </span>
+                <span className="font-bold">Omega Strike</span>
+                <span className="text-xs text-gray-500">45 Stamina</span>
+                <span className="text-[10px] text-red-400 mt-2">
+                  Dmg: 45/68
+                </span>
+              </button>
+              <button
+                onClick={handleRest}
+                className="flex flex-col items-center p-6 bg-neutral-800 rounded-3xl border-2 border-transparent hover:border-emerald-500 transition-all group"
+              >
+                <span className="text-3xl mb-2 group-hover:scale-110 transition-transform">
+                  🍵
+                </span>
+                <span className="font-bold">Rest</span>
+                <span className="text-xs text-gray-500">+30 Stamina</span>
+                <span className="text-[10px] text-emerald-400 mt-2">
+                  +10 HP
+                </span>
+              </button>
+            </div>
+          ) : (
+            <div className="w-full max-w-xl text-center">
+              <div className="text-4xl font-black mb-12 text-blue-400 leading-tight bg-neutral-800/50 p-6 rounded-2xl border border-blue-500/20 shadow-lg inline-block min-w-full">
+                <BlockMath math={currentProblem.question} />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                {currentProblem.options.map((opt, i) => (
+                  <button
+                    key={i}
+                    onClick={() => submitAnswer(opt)}
+                    className="py-6 bg-neutral-800 hover:bg-neutral-700 rounded-2xl text-3xl font-bold transition-all border-2 border-neutral-700 hover:border-blue-500 text-white"
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )
+        ) : (
+          <div className="flex flex-col items-center">
+            <div className="w-12 h-12 border-4 border-red-500 border-t-transparent rounded-full animate-spin mb-4" />
+            <p className="text-red-500 font-bold">OPPONENT IS CHARGING...</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
