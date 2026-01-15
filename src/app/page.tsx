@@ -77,6 +77,15 @@ export default function Home() {
             onlineCount={0}
             instructionSlug="math-arena"
           />
+          <GameCard
+            title="Knowledge Racing"
+            description="Race to victory by answering trivia questions! The faster you answer correctly, the faster you go."
+            href="/games/knowledge-racing"
+            gradient="bg-linear-to-br from-yellow-500 via-orange-500 to-red-600"
+            image="/KnowledgeRacingIcon.png"
+            onlineCount={0}
+            instructionSlug="knowledge-racing"
+          />
         </div>
       </div>
 

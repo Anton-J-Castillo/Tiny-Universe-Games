@@ -348,6 +348,29 @@ const INSTRUCTIONS_DATA: Record<
       "Don't forget to use 'Rest' if you're low on HP or stamina.",
     ],
   },
+  "knowledge-racing": {
+    title: "Knowledge Racing",
+    icon: "🏎️",
+    description:
+      "A high-speed trivia racing game. Answer questions correctly to accelerate your car and cross the finish line first!",
+    rules: [
+      "Answer trivia questions across 5 subjects: Math, English, History, Science, and General Knowledge.",
+      "Correct answers increase your speed and acceleration.",
+      "Wrong answers cause your car to slow down significantly.",
+      "Complete 3 laps to finish the race.",
+      "Earn coins based on your final placement (1st: 100, 2nd: 75, 3rd: 50, etc.).",
+    ],
+    controls: [
+      "Click on the correct answer from the 4 options provided.",
+      "Enter the Shop to buy faster cars with your earned coins.",
+      "Select your car before starting a race (only owned cars are selectable).",
+    ],
+    tips: [
+      "Speed is key—don't spend too long on a single question, but avoid guessing randomly.",
+      "Save up for 'Champion' car—it has the highest top speed and acceleration.",
+      "Pay attention to the color-coded subject tags to know what kind of question is coming.",
+    ],
+  },
 };
 
 export default function InstructionsPage({
