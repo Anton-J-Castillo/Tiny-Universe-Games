@@ -16,7 +16,9 @@ export default function ModeSelection({ onSelectMode, onShop, onBack }: Props) {
         ← Back to Hub
       </button>
 
-      <h2 className="text-5xl font-black text-center mb-4">KNOWLEDGE RACING</h2>
+      <h2 className="text-3xl sm:text-5xl font-black text-center mb-4 uppercase italic tracking-tighter">
+        KNOWLEDGE RACING
+      </h2>
       <p className="text-center text-gray-400 mb-12 max-w-2xl mx-auto">
         Answer trivia questions to accelerate your car! The faster you answer
         correctly, the faster you go. Race to the finish line!

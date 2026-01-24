@@ -37,7 +37,7 @@ export default function CombatSystem({ gameState, onEndGame, onQuit }: Props) {
 
   const [turn, setTurn] = useState<"Player" | "Opponent">("Player");
   const [currentProblem, setCurrentProblem] = useState<MathProblem | null>(
-    null
+    null,
   );
   const [selectedCost, setSelectedCost] = useState<number | null>(null);
   const [message, setMessage] = useState("Your turn! Choose an attack.");
@@ -99,9 +99,9 @@ export default function CombatSystem({ gameState, onEndGame, onQuit }: Props) {
         cost === 10
           ? "Quick Strike"
           : cost === 25
-          ? "Power Strike"
-          : "Ultimate Move"
-      }!`
+            ? "Power Strike"
+            : "Ultimate Move"
+      }!`,
     );
 
     setTimeout(() => {
@@ -204,18 +204,30 @@ export default function CombatSystem({ gameState, onEndGame, onQuit }: Props) {
   };
 
   return (
-    <div className="max-w-6xl mx-auto py-8 px-4 h-full flex flex-col">
+    <div className="max-w-7xl mx-auto py-4 sm:py-8 px-4 h-full flex flex-col gap-6">
       {/* Header */}
-      <div className="flex justify-between items-center mb-12">
-        <h2 className="text-2xl font-bold italic tracking-wider text-gray-500">
-          MATH ARENA
-        </h2>
+      <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-white/5 p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-white/10 backdrop-blur-2xl gap-4 sm:gap-0">
         <button
           onClick={onQuit}
-          className="text-red-500 hover:text-red-400 font-bold"
+          className="text-gray-500 hover:text-white font-black uppercase text-[10px] sm:text-xs tracking-widest italic z-10 order-2 sm:order-0"
         >
-          QUIT BATTLE
+          ← EXIT ARENA
         </button>
+
+        <div className="flex flex-col items-center z-10 order-1 sm:order-0">
+          <h2 className="text-xl sm:text-2xl font-black italic text-white uppercase tracking-tighter">
+            MATH ARENA
+          </h2>
+          <div className="px-4 py-0.5 bg-nexus-cyan/10 border border-nexus-cyan/20 rounded-full text-[8px] font-black text-nexus-cyan uppercase tracking-widest mt-1">
+            LVL: {gameState.grade}
+          </div>
+        </div>
+
+        <div className="flex flex-col items-center sm:items-end gap-1 z-10 order-3 sm:order-0">
+          <div className="text-white/40 font-black italic uppercase text-[8px] sm:text-xs">
+            Phase: {turn === "Player" ? "Attack" : "Defend"}
+          </div>
+        </div>
       </div>
 
       {/* Battleground */}

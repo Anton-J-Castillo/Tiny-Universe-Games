@@ -187,20 +187,21 @@ export default function UltimateTicTacToeGame() {
         <motion.h1
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="text-[10rem] font-black italic tracking-tighter bg-linear-to-b from-white to-white/20 bg-clip-text text-transparent uppercase text-center leading-[0.8]"
+          className="text-6xl sm:text-[10rem] font-black italic tracking-tighter bg-linear-to-b from-white to-white/20 bg-clip-text text-transparent uppercase text-center leading-[0.8]"
         >
-          ULTIMATE <br /> <span className="text-7xl">TIC TAC TOE</span>
+          ULTIMATE <br />{" "}
+          <span className="text-4xl sm:text-7xl">TIC TAC TOE</span>
         </motion.h1>
 
-        <div className="flex flex-col md:flex-row gap-12 pt-10">
+        <div className="flex flex-col md:flex-row gap-8 sm:gap-12 pt-6 sm:pt-10 w-full max-w-5xl px-4">
           <button
             onClick={() => setMode("CPU")}
-            className="group relative px-20 py-12 bg-white/5 border border-white/10 rounded-[3rem] hover:bg-white/10 transition-all font-black text-4xl italic text-nexus-blue overflow-hidden"
+            className="group relative flex-1 px-8 sm:px-20 py-8 sm:py-12 bg-white/5 border border-white/10 rounded-2xl sm:rounded-[3rem] hover:bg-white/10 transition-all font-black text-2xl sm:text-4xl italic text-nexus-blue overflow-hidden"
           >
             <div className="absolute inset-0 bg-linear-to-tr from-nexus-blue/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <div className="relative z-10 text-center">
               <div>VS CPU</div>
-              <div className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mt-2">
+              <div className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-widest mt-2">
                 Neural Network Battle
               </div>
             </div>
@@ -211,12 +212,12 @@ export default function UltimateTicTacToeGame() {
               setInternalSearching(true);
               findOrCreateMatch().then(() => setInternalSearching(false));
             }}
-            className="group relative px-20 py-12 bg-white/5 border border-white/10 rounded-[3rem] hover:bg-white/10 transition-all font-black text-4xl italic text-nexus-violet overflow-hidden"
+            className="group relative flex-1 px-8 sm:px-20 py-8 sm:py-12 bg-white/5 border border-white/10 rounded-2xl sm:rounded-[3rem] hover:bg-white/10 transition-all font-black text-2xl sm:text-4xl italic text-nexus-violet overflow-hidden"
           >
             <div className="absolute inset-0 bg-linear-to-tr from-nexus-violet/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <div className="relative z-10 text-center">
               <div>ONLINE</div>
-              <div className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mt-2">
+              <div className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-widest mt-2">
                 {onlineCount} Players Active
               </div>
             </div>
@@ -243,7 +244,7 @@ export default function UltimateTicTacToeGame() {
     );
 
   return (
-    <div className="flex flex-col items-center gap-6 sm:gap-12 py-6 sm:py-12 px-4 sm:px-8 max-w-[2000px] mx-auto w-full min-h-[95vh]">
+    <div className="flex flex-col items-center gap-4 sm:gap-12 py-4 sm:py-12 px-4 sm:px-8 max-w-[2000px] mx-auto w-full min-h-[95vh]">
       {/* Header with opponent info */}
       <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-white/5 p-4 sm:p-8 rounded-2xl sm:rounded-[3rem] border border-white/10 backdrop-blur-3xl shadow-4xl relative overflow-hidden gap-4 sm:gap-0">
         <button
@@ -290,8 +291,10 @@ export default function UltimateTicTacToeGame() {
           </div>
         </div>
 
-        <div className="text-white/10 font-black italic uppercase text-[8px] sm:text-xs z-10 self-end sm:self-auto">
-          Room: {dbRoom?.code || "Local"}
+        <div className="flex flex-col items-center sm:items-end gap-2 z-10 order-3 sm:order-0">
+          <div className="text-white/10 font-black italic uppercase text-[8px] sm:text-xs">
+            Room: {dbRoom?.code || "Local"}
+          </div>
         </div>
       </div>
 

@@ -188,7 +188,7 @@ export default function TicTacToeGame() {
         <motion.h1
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="text-9xl font-black italic tracking-tighter bg-linear-to-b from-white to-white/20 bg-clip-text text-transparent uppercase text-center"
+          className="text-6xl sm:text-9xl font-black italic tracking-tighter bg-linear-to-b from-white to-white/20 bg-clip-text text-transparent uppercase text-center"
         >
           TIC TAC TOE
         </motion.h1>
@@ -215,24 +215,24 @@ export default function TicTacToeGame() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-6 pt-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4">
             <button
               onClick={() => setMode("CPU")}
-              className="group relative p-12 bg-white/5 hover:bg-white/10 border border-white/10 rounded-3xl flex flex-col items-center gap-4 transition-all overflow-hidden"
+              className="group relative p-8 sm:p-12 bg-white/5 hover:bg-white/10 border border-white/10 rounded-3xl flex flex-col items-center gap-4 transition-all overflow-hidden"
             >
               <div className="absolute inset-0 bg-linear-to-tr from-nexus-cyan/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-              <span className="text-5xl relative z-10">🤖</span>
-              <span className="font-black text-lg uppercase tracking-widest relative z-10">
+              <span className="text-4xl sm:text-5xl relative z-10">🤖</span>
+              <span className="font-black text-base sm:text-lg uppercase tracking-widest relative z-10">
                 Local CPU
               </span>
             </button>
             <button
               onClick={startOnline}
-              className="group relative p-12 bg-white/5 hover:bg-white/10 border border-white/10 rounded-3xl flex flex-col items-center gap-4 transition-all overflow-hidden"
+              className="group relative p-8 sm:p-12 bg-white/5 hover:bg-white/10 border border-white/10 rounded-3xl flex flex-col items-center gap-4 transition-all overflow-hidden"
             >
               <div className="absolute inset-0 bg-linear-to-tr from-nexus-violet/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-              <span className="text-5xl relative z-10">🌐</span>
-              <span className="font-black text-lg uppercase tracking-widest relative z-10">
+              <span className="text-4xl sm:text-5xl relative z-10">🌐</span>
+              <span className="font-black text-base sm:text-lg uppercase tracking-widest relative z-10">
                 Global Arena
               </span>
             </button>
@@ -260,7 +260,7 @@ export default function TicTacToeGame() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-6 sm:gap-12 py-6 sm:py-12 px-4 sm:px-8 max-w-[1700px] mx-auto w-full min-h-[95vh]">
+    <div className="flex flex-col items-center gap-8 sm:gap-12 py-8 sm:py-20 px-4 sm:px-6 bg-nexus-dark min-h-screen">
       <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-white/5 p-4 sm:p-8 rounded-2xl sm:rounded-[3rem] border border-white/10 backdrop-blur-3xl shadow-4xl relative overflow-hidden gap-4 sm:gap-0">
         <button
           onClick={() => setMode(null)}
@@ -316,8 +316,10 @@ export default function TicTacToeGame() {
           </div>
         </div>
 
-        <div className="text-white/10 font-black italic uppercase text-[8px] sm:text-xs z-10 self-end sm:self-auto">
-          Room: {dbRoom?.code || "Local"}
+        <div className="flex flex-col items-center sm:items-end gap-2 z-10 order-3 sm:order-0">
+          <div className="text-white/10 font-black italic uppercase text-[8px] sm:text-xs">
+            Room: {dbRoom?.code || "Local"}
+          </div>
         </div>
       </div>
 

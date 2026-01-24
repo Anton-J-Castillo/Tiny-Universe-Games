@@ -185,30 +185,30 @@ export default function MathArenaGame() {
           </h2>
         </div>
 
-        <div className="flex flex-col md:flex-row gap-8 w-full max-w-4xl">
+        <div className="flex flex-col sm:flex-row gap-6 sm:gap-10 pt-6 sm:pt-12 w-full max-w-5xl px-4">
           <button
             onClick={() => {
               setIsOnline(false);
               setPhase("CHARACTER");
             }}
-            className="flex-1 group relative p-10 bg-white/5 border border-white/10 rounded-[3rem] hover:bg-white/10 transition-all text-center overflow-hidden"
+            className="flex-1 group relative p-8 sm:p-10 bg-white/5 border border-white/10 rounded-2xl sm:rounded-[3rem] hover:bg-white/10 transition-all text-center overflow-hidden"
           >
-            <div className="text-4xl font-black italic text-nexus-cyan mb-2 uppercase">
+            <div className="text-2xl sm:text-4xl font-black italic text-nexus-cyan mb-2 uppercase">
               VS CPU
             </div>
-            <div className="text-xs font-bold text-gray-500 uppercase tracking-widest">
+            <div className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-widest">
               Neural Math Engine
             </div>
           </button>
 
           <button
             onClick={handleStartOnline}
-            className="flex-1 group relative p-10 bg-indigo-600/10 border border-indigo-500/20 rounded-[3rem] hover:bg-indigo-600/20 hover:border-indigo-500/50 transition-all text-center overflow-hidden"
+            className="flex-1 group relative p-8 sm:p-10 bg-indigo-600/10 border border-indigo-500/20 rounded-2xl sm:rounded-[3rem] hover:bg-indigo-600/20 hover:border-indigo-500/50 transition-all text-center overflow-hidden"
           >
-            <div className="text-4xl font-black italic text-indigo-400 mb-2 uppercase">
+            <div className="text-2xl sm:text-4xl font-black italic text-indigo-400 mb-2 uppercase">
               Online Dual
             </div>
-            <div className="text-xs font-bold text-gray-500 uppercase tracking-widest">
+            <div className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-widest">
               {onlineCount} Duelists Active
             </div>
           </button>

@@ -138,12 +138,13 @@ export default function HangmanGame() {
         word: "",
         category: "",
         guessedLetters: [],
-      });
+      } as Record<string, unknown>);
     }
   }, [dbRoom, mode, dbPlayers, userId, updateRoomState]);
 
   const addGuessedLetter = useCallback(
-    (letter: string) => {
+    (rawLetter: string) => {
+      const letter = rawLetter.toLowerCase();
       if (isSolo) {
         if (soloStatus !== "PLAYING" || soloGuessed.includes(letter)) return;
         const nextGuessed = [...soloGuessed, letter];
@@ -210,25 +211,25 @@ export default function HangmanGame() {
 
   if (!mode) {
     return (
-      <div className="flex flex-col items-center gap-12 py-20 bg-nexus-dark min-h-[80vh]">
+      <div className="flex flex-col items-center gap-6 sm:gap-12 py-8 sm:py-20 bg-nexus-dark min-h-[80vh] px-4">
         <motion.h1
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="text-8xl font-black italic tracking-tighter bg-linear-to-b from-white to-white/20 bg-clip-text text-transparent"
+          className="text-6xl sm:text-8xl font-black italic tracking-tighter bg-linear-to-b from-white to-white/20 bg-clip-text text-transparent text-center"
         >
           HANGMAN
         </motion.h1>
 
-        <div className="flex gap-8">
+        <div className="flex flex-col sm:flex-row gap-6 sm:gap-8 w-full max-w-4xl">
           <button
             onClick={startSoloMission}
-            className="group relative px-16 py-10 bg-white/5 border border-white/10 rounded-[2.5rem] hover:bg-white/10 transition-all text-center overflow-hidden"
+            className="group relative flex-1 px-8 sm:px-16 py-8 sm:py-10 bg-white/5 border border-white/10 rounded-2xl sm:rounded-[2.5rem] hover:bg-white/10 transition-all text-center overflow-hidden"
           >
             <div className="absolute inset-0 bg-linear-to-tr from-nexus-cyan/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            <div className="text-4xl font-black italic text-nexus-cyan relative z-10">
+            <div className="text-2xl sm:text-4xl font-black italic text-nexus-cyan relative z-10">
               SOLO MISSION
             </div>
-            <div className="text-xs font-bold text-gray-500 uppercase tracking-widest mt-2 relative z-10 text-center">
+            <div className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-widest mt-2 relative z-10 text-center">
               Defeat the Noose
             </div>
           </button>
@@ -239,13 +240,13 @@ export default function HangmanGame() {
               setInternalSearching(true);
               findOrCreateMatch().then(() => setInternalSearching(false));
             }}
-            className="group relative px-16 py-10 bg-white/5 border border-white/10 rounded-[2.5rem] hover:bg-white/10 transition-all text-center overflow-hidden"
+            className="group relative flex-1 px-8 sm:px-16 py-8 sm:py-10 bg-white/5 border border-white/10 rounded-2xl sm:rounded-[2.5rem] hover:bg-white/10 transition-all text-center overflow-hidden"
           >
             <div className="absolute inset-0 bg-linear-to-tr from-nexus-violet/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            <div className="text-4xl font-black italic text-nexus-violet relative z-10">
+            <div className="text-2xl sm:text-4xl font-black italic text-nexus-violet relative z-10">
               BATTLE NETWORK
             </div>
-            <div className="text-xs font-bold text-gray-500 uppercase tracking-widest mt-2 relative z-10 text-center">
+            <div className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-widest mt-2 relative z-10 text-center">
               Global Word War
             </div>
           </button>
@@ -305,16 +306,16 @@ export default function HangmanGame() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-12 py-12 px-6 max-w-7xl mx-auto w-full">
-      <div className="w-full flex justify-between items-center bg-white/5 p-6 rounded-3xl border border-white/10 backdrop-blur-2xl">
+    <div className="flex flex-col items-center gap-8 sm:gap-12 py-8 sm:py-12 px-4 sm:px-6 max-w-7xl mx-auto w-full">
+      <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-white/5 p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-white/10 backdrop-blur-2xl gap-4 sm:gap-0">
         <button
           onClick={() => setMode(null)}
-          className="text-gray-500 hover:text-white font-black uppercase tracking-tighter text-sm"
+          className="text-gray-500 hover:text-white font-black uppercase tracking-tighter text-xs sm:text-sm order-2 sm:order-0"
         >
           ← Exit Session
         </button>
 
-        <div className="flex items-center gap-12">
+        <div className="flex items-center gap-4 sm:gap-12 order-1 sm:order-0">
           {/* My Info */}
           <div className="flex flex-col items-center">
             <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest">
@@ -328,21 +329,11 @@ export default function HangmanGame() {
             </span>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="text-center">
-              <div className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1">
-                MISTAKES
-              </div>
-              <div className="text-2xl font-black italic text-red-500">
-                {incorrectLetters.length}/{MAX_MISTAKES}
-              </div>
-            </div>
-            <div className="h-10 w-px bg-white/10" />
-            <div className="text-nexus-cyan font-black italic tracking-widest text-xl">
-              VS
-            </div>
-            <div className="h-10 w-px bg-white/10" />
+          <div className="h-10 w-px bg-white/10" />
+          <div className="text-nexus-cyan font-black italic tracking-widest text-xl">
+            VS
           </div>
+          <div className="h-10 w-px bg-white/10" />
 
           {/* Opponent Info */}
           <div className="flex flex-col items-center">
@@ -358,8 +349,18 @@ export default function HangmanGame() {
           </div>
         </div>
 
-        <div className="text-white/10 font-black italic uppercase text-xs">
-          Room: {dbRoom?.code || "Local"}
+        {/* Status indicator */}
+        <div className="flex flex-col items-center sm:items-end gap-2 order-3 sm:order-0">
+          {(!isMaker || isSolo) && (
+            <div
+              className={`px-3 py-1 rounded-full text-[8px] sm:text-[10px] font-black uppercase tracking-widest ${isSolo ? "bg-nexus-cyan/20 text-nexus-cyan" : "bg-green-500/20 text-green-500"}`}
+            >
+              Your Turn to Guess
+            </div>
+          )}
+          <div className="text-white/10 font-black italic uppercase text-[8px] sm:text-xs">
+            Room: {dbRoom?.code || "Local"}
+          </div>
         </div>
       </div>
 
@@ -376,23 +377,41 @@ export default function HangmanGame() {
               guessedLetters={guessedLetters}
               reveal={isLoser}
             />
-            <div className="flex gap-6 mt-4">
-              <div className="px-6 py-2 bg-white/5 border border-white/10 rounded-full text-sm font-bold text-gray-400 uppercase tracking-widest italic">
-                Category:{" "}
-                <span className="text-nexus-cyan">{currentCategory}</span>
+            <div className="flex flex-wrap justify-center gap-4 mt-6">
+              <div className="px-4 py-2 bg-nexus-dark/50 border border-white/5 rounded-2xl flex flex-col items-center min-w-[80px]">
+                <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest">
+                  Category
+                </span>
+                <span className="text-sm font-bold text-nexus-cyan uppercase truncate max-w-[120px]">
+                  {currentCategory}
+                </span>
               </div>
-              <div className="px-6 py-2 bg-white/5 border border-white/10 rounded-full text-sm font-bold text-gray-400 uppercase tracking-widest italic">
-                Length:{" "}
-                <span className="text-nexus-cyan">
+              <div className="px-4 py-2 bg-nexus-dark/50 border border-white/5 rounded-2xl flex flex-col items-center min-w-[80px]">
+                <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest">
+                  Letters
+                </span>
+                <span className="text-sm font-bold text-white uppercase">
                   {currentWord.replace(/\s/g, "").length}
                 </span>
               </div>
-              <div className="px-6 py-2 bg-white/5 border border-white/10 rounded-full text-sm font-bold text-gray-400 uppercase tracking-widest italic">
-                Words:{" "}
-                <span className="text-nexus-cyan">
+              <div className="px-4 py-2 bg-nexus-cyan/10 border border-nexus-cyan/20 rounded-2xl flex flex-col items-center min-w-[80px] shadow-[0_0_15px_rgba(6,182,212,0.1)]">
+                <span className="text-[8px] font-black text-nexus-cyan uppercase tracking-widest">
+                  Word Count
+                </span>
+                <span className="text-xl font-black text-white">
                   {currentWord.trim().split(/\s+/).filter(Boolean).length}
                 </span>
               </div>
+              {currentWord.includes(" ") && (
+                <div className="px-4 py-2 bg-white/5 border border-white/10 rounded-2xl flex flex-col items-center min-w-[80px]">
+                  <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest">
+                    Spaces
+                  </span>
+                  <span className="text-sm font-bold text-white uppercase">
+                    {currentWord.split(" ").length - 1}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
           <div className="w-full max-w-xl bg-white/5 p-8 rounded-3xl border border-white/10 backdrop-blur-md">
@@ -408,6 +427,20 @@ export default function HangmanGame() {
                 (mode === "ONLINE" && !isSolo && dbPlayers.length < 2)
               }
             />
+            <div className="flex justify-center gap-4 mt-8 pt-6 border-t border-white/5">
+              {[...Array(MAX_MISTAKES)].map((_, i) => (
+                <div
+                  key={i}
+                  className={`text-3xl font-black italic transition-all duration-500 ${
+                    i < incorrectLetters.length
+                      ? "text-red-500 scale-125 drop-shadow-[0_0_10px_rgba(239,68,68,0.5)]"
+                      : "text-white/10"
+                  }`}
+                >
+                  X
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>

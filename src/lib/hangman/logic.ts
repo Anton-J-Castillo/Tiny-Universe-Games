@@ -49,6 +49,104 @@ export const HANGMAN_WORDS: HangmanWord[] = [
   { word: "SYNTHETIC", category: "Chemistry" },
   { word: "BIONIC", category: "Technology" },
   { word: "KINETIC", category: "Physics" },
+
+  // Video Games
+  { word: "MINECRAFT", category: "Video Games" },
+  { word: "VALORANT", category: "Video Games" },
+  { word: "OVERWATCH", category: "Video Games" },
+  { word: "FORTNITE", category: "Video Games" },
+  { word: "CYBERPUNK", category: "Video Games" },
+  { word: "ELDER SCROLLS", category: "Video Games" },
+  { word: "RESIDENT EVIL", category: "Video Games" },
+  { word: "GRAND THEFT AUTO", category: "Video Games" },
+  { word: "HALO", category: "Video Games" },
+  { word: "ELDEN RING", category: "Video Games" },
+
+  // Roblox Games
+  { word: "ADOPT ME", category: "Roblox Games" },
+  { word: "BROOKHAVEN", category: "Roblox Games" },
+  { word: "MEEPCITY", category: "Roblox Games" },
+  { word: "JAILBREAK", category: "Roblox Games" },
+  { word: "BLOXY FRUITS", category: "Roblox Games" },
+  { word: "MURDER MYSTERY", category: "Roblox Games" },
+  { word: "TOWER OF HELL", category: "Roblox Games" },
+  { word: "PIGGY", category: "Roblox Games" },
+  { word: "ROYALE HIGH", category: "Roblox Games" },
+  { word: "BEDWARS", category: "Roblox Games" },
+
+  // Car Brands
+  { word: "LAMBORGHINI", category: "Car Brands" },
+  { word: "FERRARI", category: "Car Brands" },
+  { word: "PORSCHE", category: "Car Brands" },
+  { word: "MCLAREN", category: "Car Brands" },
+  { word: "TESLA", category: "Car Brands" },
+  { word: "BUGATTI", category: "Car Brands" },
+  { word: "KOENIGSEGG", category: "Car Brands" },
+  { word: "MERCEDES BENZ", category: "Car Brands" },
+  { word: "ROLLS ROYCE", category: "Car Brands" },
+  { word: "ASTON MARTIN", category: "Car Brands" },
+
+  // NBA Teams
+  { word: "LOS ANGELES LAKERS", category: "NBA Teams" },
+  { word: "GOLDEN STATE WARRIORS", category: "NBA Teams" },
+  { word: "CHICAGO BULLS", category: "NBA Teams" },
+  { word: "BOSTON CELTICS", category: "NBA Teams" },
+  { word: "MIAMI HEAT", category: "NBA Teams" },
+  { word: "PHOENIX SUNS", category: "NBA Teams" },
+  { word: "BROOKLYN NETS", category: "NBA Teams" },
+  { word: "MILWAUKEE BUCKS", category: "NBA Teams" },
+  { word: "DALLAS MAVERICKS", category: "NBA Teams" },
+  { word: "TORONTO RAPTORS", category: "NBA Teams" },
+
+  // Sports
+  { word: "BASKETBALL", category: "Sports" },
+  { word: "FOOTBALL", category: "Sports" },
+  { word: "SOCCER", category: "Sports" },
+  { word: "BASEBALL", category: "Sports" },
+  { word: "VOLLEYBALL", category: "Sports" },
+  { word: "BADMINTON", category: "Sports" },
+  { word: "TENNIS", category: "Sports" },
+  { word: "SWIMMING", category: "Sports" },
+  { word: "GYMNASTICS", category: "Sports" },
+  { word: "ICE HOCKEY", category: "Sports" },
+
+  // Food
+  { word: "HAMBURGER", category: "Food" },
+  { word: "PEPPERONI PIZZA", category: "Food" },
+  { word: "SPAGHETTI", category: "Food" },
+  { word: "SUSHI", category: "Food" },
+  { word: "TACOS", category: "Food" },
+  { word: "ICE CREAM", category: "Food" },
+  { word: "CHOCOLATE CAKE", category: "Food" },
+  { word: "DONUT", category: "Food" },
+  { word: "LASAGNA", category: "Food" },
+  { word: "CROISSANT", category: "Food" },
+
+  // Long Words
+  {
+    word: "PNEUMONOUSTRAMICROSCOPICSILICOVOLCANOCONIOSIS",
+    category: "Long Words",
+  },
+  { word: "HIPPOPOTOMONSTROSESQUIPPEDALIOPHOBIA", category: "Long Words" },
+  { word: "SUPER CALI FRAGILISTIC EXPIALIDOCIOUS", category: "Long Words" },
+  { word: "PSEUDOPSEUDOHYPOPARATHYROIDISM", category: "Long Words" },
+  { word: "FLOCCINAUCINIHILIPILIFICATION", category: "Long Words" },
+  { word: "HONORIFICABILITUDINITATIBUS", category: "Long Words" },
+  { word: "ANTIDISESTABLISHMENTARIANISM", category: "Long Words" },
+
+  // Countries
+  { word: "UNITED STATES OF AMERICA", category: "Countries" },
+  { word: "UNITED KINGDOM", category: "Countries" },
+  { word: "PHILIPPINES", category: "Countries" },
+  { word: "SOUTH KOREA", category: "Countries" },
+  { word: "JAPAN", category: "Countries" },
+  { word: "GERMANY", category: "Countries" },
+  { word: "FRANCE", category: "Countries" },
+  { word: "BRAZIL", category: "Countries" },
+  { word: "AUSTRALIA", category: "Countries" },
+  { word: "CANADA", category: "Countries" },
+  { word: "SWITZERLAND", category: "Countries" },
+  { word: "SINGAPORE", category: "Countries" },
 ];
 
 export function getRandomWord(): HangmanWord {

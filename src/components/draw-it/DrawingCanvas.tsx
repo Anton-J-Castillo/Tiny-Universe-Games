@@ -19,8 +19,6 @@ interface DrawingCanvasProps {
   onDraw?: (path: DrawPath) => void;
   remotePath?: DrawPath | null;
   clearTrigger?: number;
-  onUndo?: () => void;
-  onRedo?: () => void;
 }
 
 export default function DrawingCanvas({
@@ -64,22 +62,25 @@ export default function DrawingCanvas({
 
     setHistory((prev) => {
       const newHistory = prev.slice(0, historyStep + 1);
+      // Limit history to 20 steps to save memory
+      if (newHistory.length > 20) newHistory.shift();
       return [...newHistory, newState];
     });
-    setHistoryStep((prev) => prev + 1);
+    setHistoryStep((prev) => Math.min(prev + 1, 19));
   }, [historyStep]);
 
   const undo = useCallback(() => {
     const canvas = canvasRef.current;
     const ctx = contextRef.current;
-    if (!canvas || !ctx) return;
+    if (!canvas || !ctx || historyStep < 0) return;
 
     if (historyStep > 0) {
       const newStep = historyStep - 1;
       ctx.putImageData(history[newStep], 0, 0);
       setHistoryStep(newStep);
-    } else if (historyStep === 0) {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    } else {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
       setHistoryStep(-1);
     }
   }, [history, historyStep]);
@@ -100,15 +101,14 @@ export default function DrawingCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // Use a fixed internal resolution for consistency across devices
-    canvas.width = 800;
-    canvas.height = 600;
+    // UPGRADED RESOLUTION: 1200x900 for high-fidelity art
+    canvas.width = 1200;
+    canvas.height = 900;
 
-    const context = canvas.getContext("2d");
+    const context = canvas.getContext("2d", { willReadFrequently: true });
     if (context) {
       context.lineCap = "round";
       context.lineJoin = "round";
-      // Fill background white
       context.fillStyle = "#ffffff";
       context.fillRect(0, 0, canvas.width, canvas.height);
       contextRef.current = context;
@@ -127,42 +127,123 @@ export default function DrawingCanvas({
           canvasRef.current.width,
           canvasRef.current.height,
         );
+        // Do not setState directly in effect to avoid cascading renders
+        // The history is already logically reset by the clear action
+        // We will reset the state refs silently or wrap in a microtask if absolutely needed
       }
     }
   }, [clearTrigger]);
 
-  const drawRemotePath = useCallback((path: DrawPath) => {
-    const context = contextRef.current;
-    if (!context || path.points.length < 2) return;
+  // BFS Flood Fill implementation
+  const performFloodFill = useCallback(
+    (startX: number, startY: number, colorHex: string) => {
+      const canvas = canvasRef.current;
+      const ctx = contextRef.current;
+      if (!canvas || !ctx) return;
 
-    context.beginPath();
-    context.strokeStyle = path.tool === "eraser" ? "rgba(0,0,0,1)" : path.color;
-    // ... Using destination-out for eraser effect instead of white lines
-    if (path.tool === "eraser") {
-      context.globalCompositeOperation = "destination-out";
-    } else {
-      context.globalCompositeOperation = "source-over";
-    }
+      const width = canvas.width;
+      const height = canvas.height;
 
-    context.lineWidth = path.width;
+      // Get target color
+      const tempDiv = document.createElement("div");
+      tempDiv.style.color = colorHex;
+      document.body.appendChild(tempDiv);
+      const computedColor = window.getComputedStyle(tempDiv).color;
+      document.body.removeChild(tempDiv);
+      const match = computedColor.match(/\d+/g);
+      if (!match) return;
+      const [fr, fg, fb] = match.map(Number);
+      const fa = 255;
 
-    // Tool specific rendering
-    if (path.tool === "marker") {
-      context.globalAlpha = 0.5;
-    } else {
+      const imageData = ctx.getImageData(0, 0, width, height);
+      const data = imageData.data;
+
+      const getPixelIdx = (x: number, y: number) => (y * width + x) * 4;
+
+      const startIdx = getPixelIdx(startX, startY);
+      const sr = data[startIdx];
+      const sg = data[startIdx + 1];
+      const sb = data[startIdx + 2];
+      const sa = data[startIdx + 3];
+
+      if (sr === fr && sg === fg && sb === fb && sa === fa) return;
+
+      // Anti-leak: Only fill if starting pixel is "light" (background)
+      if (sr < 220 || sg < 220 || sb < 220) return;
+
+      const queue: [number, number][] = [[startX, startY]];
+      const visited = new Uint8Array(width * height);
+
+      while (queue.length > 0) {
+        const [x, y] = queue.shift()!;
+        const idx = getPixelIdx(x, y);
+
+        if (visited[y * width + x]) continue;
+        visited[y * width + x] = 1;
+
+        if (
+          data[idx] === sr &&
+          data[idx + 1] === sg &&
+          data[idx + 2] === sb &&
+          data[idx + 3] === sa
+        ) {
+          data[idx] = fr;
+          data[idx + 1] = fg;
+          data[idx + 2] = fb;
+          data[idx + 3] = fa;
+
+          if (x > 0) queue.push([x - 1, y]);
+          if (x < width - 1) queue.push([x + 1, y]);
+          if (y > 0) queue.push([x, y - 1]);
+          if (y < height - 1) queue.push([x, y + 1]);
+        }
+      }
+
+      ctx.putImageData(imageData, 0, 0);
+      saveHistory();
+    },
+    [saveHistory],
+  );
+
+  const drawRemotePath = useCallback(
+    (path: DrawPath) => {
+      const context = contextRef.current;
+      if (!context) return;
+
+      if (path.tool === "bucket" && path.points.length > 0) {
+        performFloodFill(
+          Math.floor(path.points[0].x),
+          Math.floor(path.points[0].y),
+          path.color,
+        );
+        return;
+      }
+
+      if (path.points.length < 2) return;
+
+      context.beginPath();
+      context.strokeStyle = path.color;
+      context.lineWidth = path.width;
+
+      if (path.tool === "eraser") {
+        context.strokeStyle = "#ffffff";
+      }
+
+      if (path.tool === "marker") {
+        context.globalAlpha = 0.5;
+      } else {
+        context.globalAlpha = 1.0;
+      }
+
+      context.moveTo(path.points[0].x, path.points[0].y);
+      for (let i = 1; i < path.points.length; i++) {
+        context.lineTo(path.points[i].x, path.points[i].y);
+      }
+      context.stroke();
       context.globalAlpha = 1.0;
-    }
-
-    context.moveTo(path.points[0].x, path.points[0].y);
-    for (let i = 1; i < path.points.length; i++) {
-      context.lineTo(path.points[i].x, path.points[i].y);
-    }
-    context.stroke();
-
-    // Reset global state
-    context.globalAlpha = 1.0;
-    context.globalCompositeOperation = "source-over";
-  }, []);
+    },
+    [performFloodFill],
+  );
 
   useEffect(() => {
     if (remotePath && !isDrawer) {
@@ -170,92 +251,24 @@ export default function DrawingCanvas({
     }
   }, [remotePath, isDrawer, drawRemotePath]);
 
-  // Robust BFS Flood Fill
-  const performFloodFill = (
-    startX: number,
-    startY: number,
-    colorHex: string,
-  ) => {
+  const getPos = (e: React.MouseEvent | React.TouchEvent): Point => {
     const canvas = canvasRef.current;
-    const ctx = contextRef.current;
-    if (!canvas || !ctx) return;
+    if (!canvas) return { x: 0, y: 0 };
+    const rect = canvas.getBoundingClientRect();
 
-    const width = canvas.width;
-    const height = canvas.height;
-
-    // Get fill color rgba
-    const tempDiv = document.createElement("div");
-    tempDiv.style.color = colorHex;
-    document.body.appendChild(tempDiv);
-    const computedColor = window.getComputedStyle(tempDiv).color;
-    document.body.removeChild(tempDiv);
-    const match = computedColor.match(/\d+/g);
-    if (!match) return;
-    const [fr, fg, fb] = match.map(Number);
-    const fa = 255; // Full alpha
-
-    const imageData = ctx.getImageData(0, 0, width, height);
-    const data = imageData.data;
-
-    const getPixel = (x: number, y: number) => {
-      const idx = (y * width + x) * 4;
-      return [data[idx], data[idx + 1], data[idx + 2], data[idx + 3]];
-    };
-
-    const startColor = getPixel(startX, startY);
-    // Avoid infinite loop if color is same
-    if (
-      startColor[0] === fr &&
-      startColor[1] === fg &&
-      startColor[2] === fb &&
-      startColor[3] === fa
-    )
-      return;
-
-    const colorMatch = (x: number, y: number) => {
-      const idx = (y * width + x) * 4;
-      return (
-        data[idx] === startColor[0] &&
-        data[idx + 1] === startColor[1] &&
-        data[idx + 2] === startColor[2] &&
-        data[idx + 3] === startColor[3]
-      );
-    };
-
-    const setPixel = (x: number, y: number) => {
-      const idx = (y * width + x) * 4;
-      data[idx] = fr;
-      data[idx + 1] = fg;
-      data[idx + 2] = fb;
-      data[idx + 3] = fa;
-    };
-
-    const queue = [[startX, startY]];
-
-    while (queue.length > 0) {
-      const [cx, cy] = queue.shift()!;
-      if (!colorMatch(cx, cy)) continue;
-
-      // Find left extent
-      let lx = cx;
-      while (lx > 0 && colorMatch(lx - 1, cy)) {
-        lx--;
-      }
-
-      // Find right extent
-      let rx = cx;
-      while (rx < width - 1 && colorMatch(rx + 1, cy)) {
-        rx++;
-      }
-
-      for (let x = lx; x <= rx; x++) {
-        setPixel(x, cy);
-        if (cy > 0 && colorMatch(x, cy - 1)) queue.push([x, cy - 1]);
-        if (cy < height - 1 && colorMatch(x, cy + 1)) queue.push([x, cy + 1]);
-      }
+    let clientX, clientY;
+    if ("touches" in e) {
+      clientX = e.touches[0].clientX;
+      clientY = e.touches[0].clientY;
+    } else {
+      clientX = e.clientX;
+      clientY = e.clientY;
     }
 
-    ctx.putImageData(imageData, 0, 0);
+    return {
+      x: ((clientX - rect.left) / rect.width) * canvas.width,
+      y: ((clientY - rect.top) / rect.height) * canvas.height,
+    };
   };
 
   const startDrawing = (e: React.MouseEvent | React.TouchEvent) => {
@@ -264,18 +277,12 @@ export default function DrawingCanvas({
 
     if (tool === "bucket") {
       performFloodFill(Math.floor(pos.x), Math.floor(pos.y), color);
-      // We should also notify onDraw of a fill event if possible,
-      // but DrawPath structure is points based.
-      // For now, bucket is local-only or we need to extend protocol.
-      // Extending protocol for "fill" action:
-      if (onDraw) {
-        onDraw({
-          points: [{ x: pos.x, y: pos.y }],
-          color: color,
-          width: 0,
-          tool: "bucket",
-        });
-      }
+      onDraw?.({
+        points: [{ x: pos.x, y: pos.y }],
+        color: color,
+        width: 0,
+        tool: "bucket",
+      });
       return;
     }
 
@@ -287,19 +294,12 @@ export default function DrawingCanvas({
     if (!isDrawing || !isDrawer || !contextRef.current || tool === "bucket")
       return;
     const pos = getPos(e);
-    // ... existing draw logic ...
     const context = contextRef.current;
     const lastPos = currentPath.current[currentPath.current.length - 1];
 
     context.beginPath();
     context.strokeStyle = tool === "eraser" ? "#ffffff" : color;
-
-    if (tool === "eraser") {
-      context.globalCompositeOperation = "source-over"; // eraser uses white on white background now
-      context.strokeStyle = "#ffffff";
-    } else {
-      context.globalCompositeOperation = "source-over";
-    }
+    context.lineWidth = brushSize;
 
     if (tool === "marker") {
       context.globalAlpha = 0.5;
@@ -307,13 +307,10 @@ export default function DrawingCanvas({
       context.globalAlpha = 1.0;
     }
 
-    context.lineWidth = brushSize;
     context.moveTo(lastPos.x, lastPos.y);
     context.lineTo(pos.x, pos.y);
     context.stroke();
-
     context.globalAlpha = 1.0;
-    context.globalCompositeOperation = "source-over";
 
     currentPath.current.push(pos);
   };
@@ -333,31 +330,10 @@ export default function DrawingCanvas({
     saveHistory();
   };
 
-  const getPos = (e: React.MouseEvent | React.TouchEvent): Point => {
-    const canvas = canvasRef.current;
-    if (!canvas) return { x: 0, y: 0 };
-    const rect = canvas.getBoundingClientRect();
-
-    let clientX, clientY;
-    if ("touches" in e) {
-      clientX = e.touches[0].clientX;
-      clientY = e.touches[0].clientY;
-    } else {
-      clientX = e.clientX;
-      clientY = e.clientY;
-    }
-
-    // Scale coordinates back to internal resolution (800x600)
-    return {
-      x: ((clientX - rect.left) / rect.width) * canvas.width,
-      y: ((clientY - rect.top) / rect.height) * canvas.height,
-    };
-  };
-
   return (
-    <div className="flex flex-col gap-4 w-full max-w-7xl mx-auto h-full px-2">
-      {/* Canvas Container */}
-      <div className="relative bg-white rounded-2xl border border-white/10 overflow-hidden shadow-2xl cursor-crosshair aspect-video md:aspect-2/1 lg:aspect-[2.4/1] min-h-[400px]">
+    <div className="flex flex-col gap-6 w-full h-full max-h-screen overflow-hidden">
+      {/* ERGONOMIC CANVAS: 16:9 aspect to reduce vertical footprint and eliminate scrolling */}
+      <div className="relative bg-white rounded-[2.5rem] border-8 border-white/5 overflow-hidden shadow-4xl cursor-crosshair aspect-video w-full max-h-[70vh]">
         <canvas
           ref={canvasRef}
           onMouseDown={startDrawing}
@@ -370,87 +346,52 @@ export default function DrawingCanvas({
           className="w-full h-full touch-none"
         />
         {!isDrawer && (
-          <div className="absolute top-4 left-4 px-3 py-1 bg-black/60 backdrop-blur-md rounded-full border border-white/10 text-[10px] font-bold text-gray-400 uppercase tracking-widest z-10">
-            Viewing Opponent
+          <div className="absolute top-6 left-6 px-4 py-2 bg-nexus-dark/80 backdrop-blur-xl rounded-full border border-white/10 text-xs font-black text-nexus-cyan uppercase tracking-[0.2em] z-10 animate-pulse">
+            INTERCEPTING SIGNAL...
           </div>
         )}
       </div>
 
       {isDrawer && (
-        <div className="flex flex-col md:flex-row items-center gap-6 p-6 bg-white/5 border border-white/10 rounded-3xl shadow-xl backdrop-blur-md">
-          {/* Main Controls Group */}
-          <div className="flex items-center gap-4 border-r border-white/10 pr-6">
-            {/* Tools */}
-            <div className="flex items-center gap-2">
+        <div className="flex flex-col xl:flex-row items-center gap-8 p-8 bg-white/5 border border-white/10 rounded-[3rem] shadow-3xl backdrop-blur-2xl">
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {[
+              { id: "pencil", icon: "📝", title: "Pencil", size: 5 },
+              { id: "marker", icon: "🖍️", title: "Marker", size: 25 },
+              { id: "paintbrush", icon: "🖌️", title: "Brush", size: 15 },
+              { id: "bucket", icon: "🪣", title: "Fill", size: 0 },
+              { id: "eraser", icon: "🧹", title: "Eraser", size: 30 },
+            ].map((t) => (
               <button
-                onClick={() => setTool("pencil")}
-                className={`p-3 rounded-xl border transition-all ${
-                  tool === "pencil"
-                    ? "bg-nexus-cyan/20 border-nexus-cyan text-nexus-cyan"
-                    : "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10"
-                }`}
-                title="Pencil"
-              >
-                📝
-              </button>
-              <button
+                key={t.id}
                 onClick={() => {
-                  setTool("marker");
-                  setBrushSize(20);
+                  const toolType = t.id as
+                    | "pencil"
+                    | "marker"
+                    | "paintbrush"
+                    | "eraser"
+                    | "bucket";
+                  setTool(toolType);
+                  if (t.size > 0) setBrushSize(t.size);
                 }}
-                className={`p-3 rounded-xl border transition-all ${
-                  tool === "marker"
-                    ? "bg-nexus-cyan/20 border-nexus-cyan text-nexus-cyan"
+                className={`w-14 h-14 rounded-2xl border-2 flex items-center justify-center text-2xl transition-all ${
+                  tool === t.id
+                    ? "bg-nexus-cyan border-nexus-cyan text-black shadow-[0_0_20px_rgba(34,211,238,0.4)] scale-110"
                     : "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10"
                 }`}
-                title="Highlighter"
+                title={t.title}
               >
-                🖍️
+                {t.icon}
               </button>
-              <button
-                onClick={() => {
-                  setTool("paintbrush");
-                  setBrushSize(15);
-                }}
-                className={`p-3 rounded-xl border transition-all ${
-                  tool === "paintbrush"
-                    ? "bg-nexus-cyan/20 border-nexus-cyan text-nexus-cyan"
-                    : "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10"
-                }`}
-                title="Paintbrush"
-              >
-                🖌️
-              </button>
-              <button
-                onClick={() => setTool("bucket")}
-                className={`p-3 rounded-xl border transition-all ${
-                  tool === "bucket"
-                    ? "bg-nexus-cyan/20 border-nexus-cyan text-nexus-cyan"
-                    : "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10"
-                }`}
-                title="Paint Bucket"
-              >
-                🪣
-              </button>
-              <button
-                onClick={() => setTool("eraser")}
-                className={`p-3 rounded-xl border transition-all ${
-                  tool === "eraser"
-                    ? "bg-nexus-cyan/20 border-nexus-cyan text-nexus-cyan"
-                    : "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10"
-                }`}
-                title="Eraser"
-              >
-                🧹
-              </button>
-            </div>
+            ))}
 
-            {/* Undo/Redo */}
-            <div className="flex items-center gap-2 border-l border-white/10 pl-4">
+            <div className="h-10 w-px bg-white/10 mx-2 hidden sm:block" />
+
+            <div className="flex items-center gap-2">
               <button
                 onClick={undo}
                 disabled={historyStep < 0}
-                className="p-3 rounded-xl border border-white/10 bg-white/5 text-gray-400 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                className="w-12 h-12 rounded-xl border border-white/10 bg-white/5 flex items-center justify-center hover:bg-white/10 disabled:opacity-20 transition-all"
                 title="Undo"
               >
                 ↩️
@@ -458,40 +399,40 @@ export default function DrawingCanvas({
               <button
                 onClick={redo}
                 disabled={historyStep >= history.length - 1}
-                className="p-3 rounded-xl border border-white/10 bg-white/5 text-gray-400 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                className="w-12 h-12 rounded-xl border border-white/10 bg-white/5 flex items-center justify-center hover:bg-white/10 disabled:opacity-20 transition-all"
                 title="Redo"
               >
                 ↪️
               </button>
             </div>
+          </div>
 
-            {/* Size Slider */}
-            <div className="flex items-center gap-3 border-l border-white/10 pl-4">
-              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">
+          <div className="flex-1 flex flex-col sm:flex-row items-center gap-8 w-full">
+            <div className="flex items-center gap-4 w-full sm:w-auto">
+              <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">
                 Size
               </span>
               <input
                 type="range"
                 min="1"
-                max="50"
+                max="80"
                 value={brushSize}
                 onChange={(e) => setBrushSize(parseInt(e.target.value))}
-                className="w-24 h-1.5 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-nexus-cyan"
+                className="flex-1 sm:w-32 h-1.5 bg-white/10 rounded-full appearance-none cursor-pointer accent-nexus-cyan"
               />
+              <span className="text-[10px] font-black text-nexus-cyan w-6">
+                {brushSize}
+              </span>
             </div>
-          </div>
 
-          {/* Color & Actions Group */}
-          <div className="flex flex-1 items-center justify-between w-full">
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Color Picker */}
-              <div className="relative group mr-1">
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <div className="relative group p-1 bg-white/10 rounded-xl">
                 <input
                   type="color"
                   value={color}
                   onChange={(e) => setColor(e.target.value)}
-                  className="w-10 h-10 rounded-lg bg-black/40 border border-white/10 cursor-pointer p-0.5"
-                  title="Choose Custom Color"
+                  className="w-10 h-10 rounded-lg cursor-pointer bg-transparent border-none"
+                  title="Custom"
                 />
               </div>
 
@@ -499,9 +440,9 @@ export default function DrawingCanvas({
                 <button
                   key={c}
                   onClick={() => setColor(c)}
-                  className={`w-8 h-8 rounded-full border-2 transition-transform hover:scale-125 active:scale-95 ${
+                  className={`w-9 h-9 rounded-full border-2 transition-all hover:scale-125 ${
                     color === c
-                      ? "border-white scale-110 shadow-[0_0_15px_rgba(255,255,255,0.3)]"
+                      ? "border-white scale-110 shadow-[0_0_15px_rgba(255,255,255,0.4)]"
                       : "border-transparent"
                   }`}
                   style={{ backgroundColor: c }}
@@ -511,7 +452,7 @@ export default function DrawingCanvas({
 
             <button
               onClick={() => {
-                if (window.confirm("Clear entire canvas?")) {
+                if (window.confirm("Purge all data on canvas?")) {
                   const ctx = contextRef.current;
                   if (ctx && canvasRef.current) {
                     ctx.fillStyle = "#ffffff";
@@ -527,10 +468,12 @@ export default function DrawingCanvas({
                       width: 0,
                       tool: "pencil",
                     });
+                    setHistory([]);
+                    setHistoryStep(-1);
                   }
                 }
               }}
-              className="px-6 py-3 bg-red-500/10 hover:bg-red-500 hover:text-white text-red-500 text-[10px] font-black rounded-xl border border-red-500/20 transition-all uppercase tracking-widest"
+              className="px-8 py-4 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white text-xs font-black rounded-2xl border border-red-500/20 transition-all uppercase tracking-[0.2em] sm:ml-auto"
             >
               Clear
             </button>

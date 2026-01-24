@@ -11,11 +11,11 @@ export interface GamePlayer<PM = Record<string, unknown>> {
   metadata: PM;
 }
 
-export interface GameRoom<T = Record<string, unknown>> {
+export interface GameRoom<T = Record<string, unknown>, S = string> {
   id: string;
   code: string;
   game_type: string;
-  status: "LOBBY" | "PLAYING" | "FINISHED";
+  status: S;
   state: T;
   host_id: string;
   phase_ends_at: string | null;
@@ -24,8 +24,9 @@ export interface GameRoom<T = Record<string, unknown>> {
 export function useSupabaseGame<
   T extends Record<string, unknown> = Record<string, unknown>,
   PM extends Record<string, unknown> = Record<string, unknown>,
+  S extends string = "LOBBY" | "PLAYING" | "FINISHED",
 >(gameType: string, userId: string, username: string) {
-  const [room, setRoom] = useState<GameRoom<T> | null>(null);
+  const [room, setRoom] = useState<GameRoom<T, S> | null>(null);
   const [players, setPlayers] = useState<GamePlayer<PM>[]>([]);
   const [onlineCount, setOnlineCount] = useState<number>(1);
   const [error, setError] = useState<string | null>(null);
@@ -96,7 +97,10 @@ export function useSupabaseGame<
           .eq("game_type", gameType)
           .single();
 
-        let roomData: GameRoom<T> | null = existingRoom as GameRoom<T> | null;
+        let roomData: GameRoom<T, S> | null = existingRoom as GameRoom<
+          T,
+          S
+        > | null;
 
         if (roomError && roomError.code === "PGRST116") {
           // Room doesn't exist, create it
@@ -105,7 +109,7 @@ export function useSupabaseGame<
             .insert({
               code: code.toUpperCase(),
               game_type: gameType,
-              status: "LOBBY",
+              status: "LOBBY" as S,
               state: {},
               host_id: userId,
             })
@@ -113,7 +117,7 @@ export function useSupabaseGame<
             .single();
 
           if (createError) throw createError;
-          roomData = newRoom as GameRoom<T>;
+          roomData = newRoom as GameRoom<T, S>;
         } else if (roomError) {
           throw roomError;
         }
@@ -149,7 +153,7 @@ export function useSupabaseGame<
               filter: `id=eq.${roomData.id}`,
             },
             (payload) => {
-              setRoom(payload.new as GameRoom<T>);
+              setRoom(payload.new as GameRoom<T, S>);
             },
           )
           .on(
@@ -225,7 +229,7 @@ export function useSupabaseGame<
   );
 
   const updateRoomStatus = useCallback(
-    async (status: GameRoom["status"]) => {
+    async (status: S) => {
       if (!room) return;
       await supabase.from("game_rooms").update({ status }).eq("id", room.id);
     },
@@ -380,5 +384,5 @@ export function useSupabaseGame<
     updateRoomStatus,
     setReady,
     setPlayerMetadata,
-  };
+  } as const;
 }

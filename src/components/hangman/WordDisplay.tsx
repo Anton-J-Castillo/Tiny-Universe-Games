@@ -74,7 +74,7 @@ export function WordDisplay({
               <span
                 key={letterIndex}
                 className={`${
-                  letter === " " ? "" : "border-b-2 sm:border-b-4"
+                  letter === " " ? "mx-2 sm:mx-4" : "border-b-2 sm:border-b-4"
                 } min-w-[20px] sm:min-w-[50px] w-8 sm:w-12 h-10 sm:h-16 text-center flex items-center justify-center border-white font-bold font-mono uppercase text-white text-2xl sm:text-4xl`}
               >
                 <span

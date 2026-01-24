@@ -65,7 +65,6 @@ export default function BattleshipGame() {
     findOrCreateMatch,
     joinOrCreateRoom,
     updateRoomState,
-    leaveRoom,
   } = useSupabaseGame<BattleshipRoomState, { ships: Ship[] }>(
     "battleships",
     userId,
@@ -300,46 +299,46 @@ export default function BattleshipGame() {
         </motion.h1>
 
         {!mode ? (
-          <div className="flex gap-12">
+          <div className="flex flex-col sm:flex-row gap-6 sm:gap-12 w-full max-w-4xl px-4">
             <button
               onClick={() => {
                 setMode("CPU");
                 setLocalPhase("PLACEMENT");
               }}
-              className="group relative px-20 py-12 bg-white/5 border border-white/10 rounded-[3rem] hover:bg-white/10 transition-all font-black text-4xl italic text-nexus-cyan overflow-hidden"
+              className="group relative flex-1 p-8 sm:px-20 sm:py-12 bg-white/5 border border-white/10 rounded-2xl sm:rounded-[3rem] hover:bg-white/10 transition-all font-black text-2xl sm:text-4xl italic text-nexus-cyan overflow-hidden"
             >
               <div className="absolute inset-0 bg-linear-to-tr from-nexus-cyan/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-              <div className="relative z-10">VS CPU</div>
-              <div className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mt-2 relative z-10">
+              <div className="relative z-10 text-center">VS CPU</div>
+              <div className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-widest mt-2 relative z-10 text-center">
                 Neural Strike Mode
               </div>
             </button>
             <button
               onClick={() => setMode("ONLINE")}
-              className="group relative px-20 py-12 bg-white/5 border border-white/10 rounded-[3rem] hover:bg-white/10 transition-all font-black text-4xl italic text-blue-500 overflow-hidden"
+              className="group relative flex-1 p-8 sm:px-20 sm:py-12 bg-white/5 border border-white/10 rounded-2xl sm:rounded-[3rem] hover:bg-white/10 transition-all font-black text-2xl sm:text-4xl italic text-blue-500 overflow-hidden"
             >
               <div className="absolute inset-0 bg-linear-to-tr from-blue-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-              <div className="relative z-10">ONLINE</div>
-              <div className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mt-2 relative z-10">
+              <div className="relative z-10 text-center">ONLINE</div>
+              <div className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-widest mt-2 relative z-10 text-center">
                 {onlineCount} Comm Chans Active
               </div>
             </button>
           </div>
         ) : (
-          <div className="flex flex-col gap-8 w-full max-w-4xl">
-            <div className="flex flex-col md:flex-row gap-8">
+          <div className="flex flex-col gap-6 sm:gap-8 w-full max-w-4xl px-4">
+            <div className="flex flex-col sm:flex-row gap-6 sm:gap-8">
               {/* Quick Play */}
               <button
                 onClick={() => {
                   setInternalSearching(true);
                   findOrCreateMatch().then(() => setInternalSearching(false));
                 }}
-                className="flex-1 group relative p-8 bg-blue-600/10 border border-blue-500/20 rounded-[2rem] hover:bg-blue-600/20 hover:border-blue-500/50 transition-all text-left overflow-hidden"
+                className="flex-1 group relative p-6 sm:p-8 bg-blue-600/10 border border-blue-500/20 rounded-2xl sm:rounded-[2rem] hover:bg-blue-600/20 hover:border-blue-500/50 transition-all text-center sm:text-left overflow-hidden"
               >
-                <div className="text-3xl font-black italic text-blue-500 mb-2 text-center uppercase">
+                <div className="text-2xl sm:text-3xl font-black italic text-blue-500 mb-2 text-center uppercase">
                   QUICK PLAY
                 </div>
-                <div className="text-xs font-bold text-gray-400 uppercase tracking-widest text-center">
+                <div className="text-[10px] sm:text-xs font-bold text-gray-400 uppercase tracking-widest text-center">
                   {onlineCount} Nodes Active
                 </div>
               </button>
@@ -353,12 +352,12 @@ export default function BattleshipGame() {
                     .toUpperCase();
                   joinOrCreateRoom(code);
                 }}
-                className="flex-1 group relative p-8 bg-white/5 border border-white/10 rounded-[2rem] hover:bg-white/10 hover:border-white/20 transition-all text-left overflow-hidden"
+                className="flex-1 group relative p-6 sm:p-8 bg-white/5 border border-white/10 rounded-2xl sm:rounded-[2rem] hover:bg-white/10 hover:border-white/20 transition-all text-center sm:text-left overflow-hidden"
               >
-                <div className="text-3xl font-black italic text-white mb-2 uppercase">
+                <div className="text-2xl sm:text-3xl font-black italic text-white mb-2 uppercase">
                   Create Private
                 </div>
-                <div className="text-xs font-bold text-gray-400 uppercase tracking-widest">
+                <div className="text-[10px] sm:text-xs font-bold text-gray-400 uppercase tracking-widest text-center sm:text-left">
                   Host a secure channel
                 </div>
               </button>
@@ -394,25 +393,25 @@ export default function BattleshipGame() {
 
   if (phase === "PLACEMENT") {
     return (
-      <div className="flex flex-col items-center gap-12 py-12 px-8 max-w-[1900px] mx-auto w-full min-h-[90vh]">
-        <div className="w-full flex justify-between items-center bg-white/5 p-8 rounded-[2.5rem] border border-white/10 backdrop-blur-3xl shadow-4xl relative overflow-hidden">
+      <div className="flex flex-col items-center gap-8 sm:gap-12 py-8 sm:py-12 px-4 sm:px-8 max-w-[1900px] mx-auto w-full min-h-[90vh]">
+        <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-white/5 p-4 sm:p-8 rounded-2xl sm:rounded-[2.5rem] border border-white/10 backdrop-blur-3xl shadow-4xl relative overflow-hidden gap-6 sm:gap-0">
           <button
             onClick={() => setMode(null)}
-            className="text-gray-500 hover:text-white font-black uppercase text-xs tracking-[0.2em] italic z-10"
+            className="text-gray-500 hover:text-white font-black uppercase text-[10px] sm:text-xs tracking-[0.2em] italic z-10 order-2 sm:order-0"
           >
             ← Abort Mission
           </button>
-          <div className="flex flex-col items-center z-10">
-            <span className="text-[10px] font-black text-nexus-cyan uppercase tracking-[0.3em] mb-1">
+          <div className="flex flex-col items-center z-10 order-1 sm:order-0">
+            <span className="text-[8px] sm:text-[10px] font-black text-nexus-cyan uppercase tracking-[0.3em] mb-1">
               STRATEGIC ALIGNMENT
             </span>
-            <h2 className="text-4xl font-black italic text-white uppercase tracking-tighter">
+            <h2 className="text-2xl sm:text-4xl font-black italic text-white uppercase tracking-tighter text-center">
               COMMENCE PLACEMENT
             </h2>
           </div>
           <button
             onClick={() => setIsHorizontal(!isHorizontal)}
-            className="px-10 py-4 bg-nexus-cyan text-black rounded-2xl text-xs font-black uppercase tracking-[0.2em] shadow-2xl hover:scale-105 active:scale-95 transition-all z-10"
+            className="w-full sm:w-auto px-6 sm:px-10 py-3 sm:py-4 bg-nexus-cyan text-black rounded-xl sm:rounded-2xl text-[10px] sm:text-xs font-black uppercase tracking-[0.2em] shadow-2xl hover:scale-105 active:scale-95 transition-all z-10 order-3 sm:order-0"
           >
             Rotate: {isHorizontal ? "Vertical" : "Horizontal"}
           </button>
@@ -455,13 +454,16 @@ export default function BattleshipGame() {
 
   if (phase === "BATTLE") {
     return (
-      <div className="flex flex-col items-center gap-6 sm:gap-12 py-6 sm:py-12 px-4 sm:px-8 max-w-[1900px] mx-auto w-full min-h-[95vh]">
-        <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-white/5 p-4 sm:p-8 rounded-2xl sm:rounded-[2.5rem] border border-white/10 backdrop-blur-3xl shadow-4xl relative overflow-hidden gap-4 sm:gap-0">
-          <div className="flex items-center gap-4 sm:gap-10 z-10 text-[10px] sm:text-xs font-black text-gray-500 uppercase tracking-widest italic self-start sm:self-auto">
-            ← ABORT ABANDON
-          </div>
+      <div className="flex flex-col items-center gap-8 sm:gap-12 py-8 sm:py-12 px-4 sm:px-8 max-w-[1900px] mx-auto w-full min-h-[95vh]">
+        <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-white/5 p-4 sm:p-8 rounded-2xl sm:rounded-[2.5rem] border border-white/10 backdrop-blur-3xl shadow-4xl relative overflow-hidden gap-6 sm:gap-4">
+          <button
+            onClick={() => setMode(null)}
+            className="text-gray-500 hover:text-white font-black text-[10px] sm:text-xs uppercase italic tracking-widest z-10 order-2 sm:order-0"
+          >
+            ← ABANDON MISSION
+          </button>
 
-          <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-12 z-10 w-full sm:w-auto">
+          <div className="flex items-center gap-4 sm:gap-12 z-10 order-1 sm:order-0">
             {/* My Info */}
             <div className="flex flex-col items-center">
               <span className="text-[8px] sm:text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1 italic">

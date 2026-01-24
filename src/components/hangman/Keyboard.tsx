@@ -43,8 +43,12 @@ export function Keyboard({
   return (
     <div className="grid grid-cols-[repeat(auto-fit,minmax(40px,1fr))] gap-2 w-full max-w-[800px]">
       {KEYS.map((key) => {
-        const isActive = activeLetters.includes(key);
-        const isInactive = inactiveLetters.includes(key);
+        const isActive = activeLetters.some(
+          (l) => l.toLowerCase() === key.toLowerCase(),
+        );
+        const isInactive = inactiveLetters.some(
+          (l) => l.toLowerCase() === key.toLowerCase(),
+        );
         return (
           <button
             onClick={() => addGuessedLetter(key)}
