@@ -387,6 +387,12 @@ export default function HangmanGame() {
                   {currentWord.replace(/\s/g, "").length}
                 </span>
               </div>
+              <div className="px-6 py-2 bg-white/5 border border-white/10 rounded-full text-sm font-bold text-gray-400 uppercase tracking-widest italic">
+                Words:{" "}
+                <span className="text-nexus-cyan">
+                  {currentWord.trim().split(/\s+/).filter(Boolean).length}
+                </span>
+              </div>
             </div>
           </div>
           <div className="w-full max-w-xl bg-white/5 p-8 rounded-3xl border border-white/10 backdrop-blur-md">
