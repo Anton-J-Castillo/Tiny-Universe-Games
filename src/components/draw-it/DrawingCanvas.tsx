@@ -11,7 +11,7 @@ export interface DrawPath {
   points: Point[];
   color: string;
   width: number;
-  tool: "pencil" | "marker" | "eraser" | "bucket";
+  tool: "pencil" | "marker" | "paintbrush" | "eraser" | "bucket";
 }
 
 interface DrawingCanvasProps {
@@ -33,9 +33,9 @@ export default function DrawingCanvas({
   const contextRef = useRef<CanvasRenderingContext2D | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [color, setColor] = useState("#000000");
-  const [tool, setTool] = useState<"pencil" | "marker" | "eraser" | "bucket">(
-    "pencil"
-  );
+  const [tool, setTool] = useState<
+    "pencil" | "marker" | "paintbrush" | "eraser" | "bucket"
+  >("pencil");
   const [brushSize, setBrushSize] = useState(5);
   const currentPath = useRef<Point[]>([]);
 
@@ -45,14 +45,14 @@ export default function DrawingCanvas({
 
   const colors = [
     "#000000", // Black
-    "#555555", // Dark Grey
-    "#ff4444", // Red
-    "#ffaa00", // Orange
-    "#ffdd00", // Yellow
-    "#22aa22", // Darker Green
-    "#0099ff", // Darker Blue
-    "#aa00ff", // Purple
-    "#ff00ff", // Pink
+    "#ffffff", // White
+    "#ff4747", // Neon Red
+    "#39ff14", // Neon Green
+    "#00d2ff", // Nexus Cyan
+    "#bc13fe", // Neon Purple
+    "#ffd700", // Gold
+    "#ffa500", // Orange
+    "#ff00ff", // Magenta
   ];
 
   const saveHistory = useCallback(() => {
@@ -108,6 +108,9 @@ export default function DrawingCanvas({
     if (context) {
       context.lineCap = "round";
       context.lineJoin = "round";
+      // Fill background white
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
       contextRef.current = context;
     }
   }, []);
@@ -117,11 +120,12 @@ export default function DrawingCanvas({
     if (clearTrigger) {
       const context = contextRef.current;
       if (context && canvasRef.current) {
-        context.clearRect(
+        context.fillStyle = "#ffffff";
+        context.fillRect(
           0,
           0,
           canvasRef.current.width,
-          canvasRef.current.height
+          canvasRef.current.height,
         );
       }
     }
@@ -132,9 +136,8 @@ export default function DrawingCanvas({
     if (!context || path.points.length < 2) return;
 
     context.beginPath();
-    context.strokeStyle = path.tool === "eraser" ? "#ffffff" : path.color;
-    // Note: Since we are using a white background for the canvas container,
-    // eraser should draw in white or clearRect. For simplicity here, white.
+    context.strokeStyle = path.tool === "eraser" ? "rgba(0,0,0,1)" : path.color;
+    // ... Using destination-out for eraser effect instead of white lines
     if (path.tool === "eraser") {
       context.globalCompositeOperation = "destination-out";
     } else {
@@ -142,12 +145,22 @@ export default function DrawingCanvas({
     }
 
     context.lineWidth = path.width;
-    context.moveTo(path.points[0].x, path.points[0].y);
 
+    // Tool specific rendering
+    if (path.tool === "marker") {
+      context.globalAlpha = 0.5;
+    } else {
+      context.globalAlpha = 1.0;
+    }
+
+    context.moveTo(path.points[0].x, path.points[0].y);
     for (let i = 1; i < path.points.length; i++) {
       context.lineTo(path.points[i].x, path.points[i].y);
     }
     context.stroke();
+
+    // Reset global state
+    context.globalAlpha = 1.0;
     context.globalCompositeOperation = "source-over";
   }, []);
 
@@ -161,7 +174,7 @@ export default function DrawingCanvas({
   const performFloodFill = (
     startX: number,
     startY: number,
-    colorHex: string
+    colorHex: string,
   ) => {
     const canvas = canvasRef.current;
     const ctx = contextRef.current;
@@ -282,15 +295,24 @@ export default function DrawingCanvas({
     context.strokeStyle = tool === "eraser" ? "#ffffff" : color;
 
     if (tool === "eraser") {
-      context.globalCompositeOperation = "destination-out";
+      context.globalCompositeOperation = "source-over"; // eraser uses white on white background now
+      context.strokeStyle = "#ffffff";
     } else {
       context.globalCompositeOperation = "source-over";
     }
 
-    context.lineWidth = brushSize; // Use dynamic size
+    if (tool === "marker") {
+      context.globalAlpha = 0.5;
+    } else {
+      context.globalAlpha = 1.0;
+    }
+
+    context.lineWidth = brushSize;
     context.moveTo(lastPos.x, lastPos.y);
     context.lineTo(pos.x, pos.y);
     context.stroke();
+
+    context.globalAlpha = 1.0;
     context.globalCompositeOperation = "source-over";
 
     currentPath.current.push(pos);
@@ -333,9 +355,9 @@ export default function DrawingCanvas({
   };
 
   return (
-    <div className="flex flex-col gap-4 w-full max-w-4xl mx-auto">
+    <div className="flex flex-col gap-4 w-full max-w-7xl mx-auto h-full px-2">
       {/* Canvas Container */}
-      <div className="relative bg-white rounded-2xl border border-white/10 overflow-hidden shadow-2xl cursor-crosshair aspect-4/3">
+      <div className="relative bg-white rounded-2xl border border-white/10 overflow-hidden shadow-2xl cursor-crosshair aspect-video md:aspect-2/1 lg:aspect-[2.4/1] min-h-[400px]">
         <canvas
           ref={canvasRef}
           onMouseDown={startDrawing}
@@ -355,8 +377,9 @@ export default function DrawingCanvas({
       </div>
 
       {isDrawer && (
-        <div className="flex flex-col gap-4 p-4 bg-white/5 border border-white/10 rounded-2xl shadow-xl">
-          <div className="flex items-center justify-between">
+        <div className="flex flex-col md:flex-row items-center gap-6 p-6 bg-white/5 border border-white/10 rounded-3xl shadow-xl backdrop-blur-md">
+          {/* Main Controls Group */}
+          <div className="flex items-center gap-4 border-r border-white/10 pr-6">
             {/* Tools */}
             <div className="flex items-center gap-2">
               <button
@@ -371,15 +394,32 @@ export default function DrawingCanvas({
                 📝
               </button>
               <button
-                onClick={() => setTool("marker")}
+                onClick={() => {
+                  setTool("marker");
+                  setBrushSize(20);
+                }}
                 className={`p-3 rounded-xl border transition-all ${
                   tool === "marker"
                     ? "bg-nexus-cyan/20 border-nexus-cyan text-nexus-cyan"
                     : "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10"
                 }`}
-                title="Marker"
+                title="Highlighter"
               >
-                🖊️
+                🖍️
+              </button>
+              <button
+                onClick={() => {
+                  setTool("paintbrush");
+                  setBrushSize(15);
+                }}
+                className={`p-3 rounded-xl border transition-all ${
+                  tool === "paintbrush"
+                    ? "bg-nexus-cyan/20 border-nexus-cyan text-nexus-cyan"
+                    : "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10"
+                }`}
+                title="Paintbrush"
+              >
+                🖌️
               </button>
               <button
                 onClick={() => setTool("bucket")}
@@ -388,19 +428,30 @@ export default function DrawingCanvas({
                     ? "bg-nexus-cyan/20 border-nexus-cyan text-nexus-cyan"
                     : "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10"
                 }`}
-                title="Fill"
+                title="Paint Bucket"
               >
                 🪣
+              </button>
+              <button
+                onClick={() => setTool("eraser")}
+                className={`p-3 rounded-xl border transition-all ${
+                  tool === "eraser"
+                    ? "bg-nexus-cyan/20 border-nexus-cyan text-nexus-cyan"
+                    : "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10"
+                }`}
+                title="Eraser"
+              >
+                🧹
               </button>
             </div>
 
             {/* Undo/Redo */}
-            <div className="flex items-center gap-2 border-l border-white/10 pl-4 ml-2">
+            <div className="flex items-center gap-2 border-l border-white/10 pl-4">
               <button
                 onClick={undo}
                 disabled={historyStep < 0}
                 className="p-3 rounded-xl border border-white/10 bg-white/5 text-gray-400 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                title="Undo (Ctrl+Z)"
+                title="Undo"
               >
                 ↩️
               </button>
@@ -408,27 +459,15 @@ export default function DrawingCanvas({
                 onClick={redo}
                 disabled={historyStep >= history.length - 1}
                 className="p-3 rounded-xl border border-white/10 bg-white/5 text-gray-400 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                title="Redo (Ctrl+Y)"
+                title="Redo"
               >
                 ↪️
               </button>
             </div>
 
-            <button
-              onClick={() => setTool("eraser")}
-              className={`p-3 rounded-xl border transition-all ${
-                tool === "eraser"
-                  ? "bg-nexus-cyan/20 border-nexus-cyan text-nexus-cyan"
-                  : "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10"
-              }`}
-              title="Eraser"
-            >
-              🧹
-            </button>
-
             {/* Size Slider */}
-            <div className="flex items-center gap-3">
-              <span className="text-[10px] font-bold text-gray-400 uppercase">
+            <div className="flex items-center gap-3 border-l border-white/10 pl-4">
+              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">
                 Size
               </span>
               <input
@@ -437,21 +476,50 @@ export default function DrawingCanvas({
                 max="50"
                 value={brushSize}
                 onChange={(e) => setBrushSize(parseInt(e.target.value))}
-                className="w-32 h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+                className="w-24 h-1.5 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-nexus-cyan"
               />
             </div>
+          </div>
 
-            {/* Clear */}
+          {/* Color & Actions Group */}
+          <div className="flex flex-1 items-center justify-between w-full">
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Color Picker */}
+              <div className="relative group mr-1">
+                <input
+                  type="color"
+                  value={color}
+                  onChange={(e) => setColor(e.target.value)}
+                  className="w-10 h-10 rounded-lg bg-black/40 border border-white/10 cursor-pointer p-0.5"
+                  title="Choose Custom Color"
+                />
+              </div>
+
+              {colors.map((c) => (
+                <button
+                  key={c}
+                  onClick={() => setColor(c)}
+                  className={`w-8 h-8 rounded-full border-2 transition-transform hover:scale-125 active:scale-95 ${
+                    color === c
+                      ? "border-white scale-110 shadow-[0_0_15px_rgba(255,255,255,0.3)]"
+                      : "border-transparent"
+                  }`}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+            </div>
+
             <button
               onClick={() => {
-                if (window.confirm("Clear drawing?")) {
+                if (window.confirm("Clear entire canvas?")) {
                   const ctx = contextRef.current;
                   if (ctx && canvasRef.current) {
-                    ctx.clearRect(
+                    ctx.fillStyle = "#ffffff";
+                    ctx.fillRect(
                       0,
                       0,
                       canvasRef.current.width,
-                      canvasRef.current.height
+                      canvasRef.current.height,
                     );
                     onDraw?.({
                       points: [],
@@ -462,24 +530,10 @@ export default function DrawingCanvas({
                   }
                 }
               }}
-              className="px-4 py-2 bg-white/5 hover:bg-red-500/10 hover:text-red-500 text-gray-400 text-xs font-black rounded-lg border border-white/10 hover:border-red-500/50 transition-all uppercase tracking-widest"
+              className="px-6 py-3 bg-red-500/10 hover:bg-red-500 hover:text-white text-red-500 text-[10px] font-black rounded-xl border border-red-500/20 transition-all uppercase tracking-widest"
             >
               Clear
             </button>
-          </div>
-
-          {/* Colors */}
-          <div className="flex flex-wrap items-center gap-2">
-            {colors.map((c) => (
-              <button
-                key={c}
-                onClick={() => setColor(c)}
-                className={`w-8 h-8 rounded-full border-2 transition-transform hover:scale-110 active:scale-95 ${
-                  color === c ? "border-white" : "border-transparent"
-                }`}
-                style={{ backgroundColor: c }}
-              />
-            ))}
           </div>
         </div>
       )}

@@ -11,6 +11,7 @@ interface ChessBoardProps {
   myColor?: Color | null;
   lastMove?: { from: string; to: string } | null;
   checkSquare?: Square | null;
+  disabled?: boolean;
 }
 
 export function ChessBoard({
@@ -21,6 +22,7 @@ export function ChessBoard({
   myColor,
   lastMove,
   checkSquare,
+  disabled = false,
 }: ChessBoardProps) {
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [validMoves, setValidMoves] = useState<string[]>([]);
@@ -33,6 +35,7 @@ export function ChessBoard({
   };
 
   const handleSquareClick = (row: number, col: number) => {
+    if (disabled) return;
     const square = toAlgebraic(row, col);
     const piece = board[row][col];
 
@@ -159,7 +162,7 @@ export function ChessBoard({
                 )}
               </div>
             );
-          })
+          }),
         )}
       </div>
     </div>

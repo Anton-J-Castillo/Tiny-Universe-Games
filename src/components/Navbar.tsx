@@ -27,6 +27,7 @@ export default function Navbar() {
               src="/custom-icon.png"
               alt="Tiny Universe Games Logo"
               fill
+              sizes="32px"
               className="object-cover"
             />
           </div>

@@ -16,20 +16,26 @@ export default function Home() {
     chess: 0,
     pool: 0,
     telestrations: 0,
+    matharena: 0,
+    racing: 0,
+    infiltrator: 0,
   });
 
   useEffect(() => {
     const channels = [
-      { id: "tictactoe-presence", key: "tictactoe" },
-      { id: "hangman-presence", key: "hangman" },
+      { id: "global-presence:tictactoe", key: "tictactoe" },
+      { id: "global-presence:hangman", key: "hangman" },
       { id: "wordle-global", key: "wordle" },
-      { id: "connectfour-presence", key: "connectfour" },
-      { id: "battleships-presence", key: "battleships" },
-      { id: "draw-it-lobby", key: "drawit" },
-      { id: "ultimate-ttt-presence", key: "ultimatettt" },
-      { id: "chess-presence", key: "chess" },
+      { id: "global-presence:connectfour", key: "connectfour" },
+      { id: "global-presence:battleships", key: "battleships" },
+      { id: "global-presence:drawit", key: "drawit" },
+      { id: "global-presence:ultimatetictactoe", key: "ultimatettt" },
+      { id: "global-presence:chess", key: "chess" },
       { id: "pool-presence", key: "pool" },
-      { id: "tel-lobby", key: "telestrations" },
+      { id: "global-presence:telephone", key: "telestrations" },
+      { id: "global-presence:matharena", key: "matharena" },
+      { id: "global-presence:knowledge-racing", key: "racing" },
+      { id: "global-presence:infiltrator", key: "infiltrator" },
     ];
 
     const activeChannels = channels.map((c) => {
@@ -74,7 +80,7 @@ export default function Home() {
             href="/games/math-arena"
             gradient="bg-linear-to-br from-indigo-500 via-purple-600 to-pink-500"
             image="/MathArenaIcon2.png"
-            onlineCount={0}
+            onlineCount={presence.matharena}
             instructionSlug="math-arena"
           />
           <GameCard
@@ -83,7 +89,7 @@ export default function Home() {
             href="/games/knowledge-racing"
             gradient="bg-linear-to-br from-yellow-500 via-orange-500 to-red-600"
             image="/KnowledgeRacingIcon.png"
-            onlineCount={0}
+            onlineCount={presence.racing}
             instructionSlug="knowledge-racing"
           />
         </div>
@@ -170,7 +176,7 @@ export default function Home() {
             href="/games/infiltrator"
             gradient="bg-linear-to-br from-red-600 to-blue-900"
             image="/InfiltratorIcon.png"
-            onlineCount={0}
+            onlineCount={presence.infiltrator}
             isComingSoon={false}
             instructionSlug="infiltrator"
           />

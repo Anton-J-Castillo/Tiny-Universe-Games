@@ -27,10 +27,39 @@ export function useSupabaseGame<
 >(gameType: string, userId: string, username: string) {
   const [room, setRoom] = useState<GameRoom<T> | null>(null);
   const [players, setPlayers] = useState<GamePlayer<PM>[]>([]);
+  const [onlineCount, setOnlineCount] = useState<number>(1);
   const [error, setError] = useState<string | null>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
+  const globalPresenceRef = useRef<RealtimeChannel | null>(null);
   const heartbeatIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const inactivityCheckIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Global Presence Tracker
+  useEffect(() => {
+    const globalChannel = supabase.channel(`global-presence:${gameType}`, {
+      config: { presence: { key: userId } },
+    });
+
+    globalChannel
+      .on("presence", { event: "sync" }, () => {
+        const state = globalChannel.presenceState();
+        setOnlineCount(Object.keys(state).length);
+      })
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          await globalChannel.track({
+            userId,
+            username,
+            online_at: new Date().toISOString(),
+          });
+        }
+      });
+
+    globalPresenceRef.current = globalChannel;
+    return () => {
+      globalChannel.unsubscribe();
+    };
+  }, [gameType, userId, username]);
 
   const leaveRoom = useCallback(async () => {
     if (!room) return;
@@ -137,7 +166,7 @@ export function useSupabaseGame<
                 .from("game_players")
                 .select("*")
                 .eq("room_id", roomData!.id)
-                .order("created_at", { ascending: true });
+                .order("last_seen_at", { ascending: true });
               if (activePlayers) setPlayers(activePlayers as GamePlayer<PM>[]);
             },
           )
@@ -172,7 +201,7 @@ export function useSupabaseGame<
           .from("game_players")
           .select("*")
           .eq("room_id", roomData.id)
-          .order("created_at", { ascending: true });
+          .order("last_seen_at", { ascending: true });
         if (initialPlayers) setPlayers(initialPlayers as GamePlayer<PM>[]);
       } catch (err: unknown) {
         setError(
@@ -264,11 +293,88 @@ export function useSupabaseGame<
     }
   }, [room, players, userId]);
 
+  // Unmount cleanup
+  useEffect(() => {
+    return () => {
+      if (heartbeatIntervalRef.current)
+        clearInterval(heartbeatIntervalRef.current);
+      if (inactivityCheckIntervalRef.current)
+        clearInterval(inactivityCheckIntervalRef.current);
+      if (channelRef.current) supabase.removeChannel(channelRef.current);
+    };
+  }, []);
+
+  const findOrCreateMatch = useCallback(async () => {
+    try {
+      // 1. Find the most recently created lobby for this game type
+      const { data: lobbies, error: findError } = await supabase
+        .from("game_rooms")
+        .select("code, id")
+        .eq("game_type", gameType)
+        .eq("status", "LOBBY")
+        .order("id", { ascending: false })
+        .limit(5);
+
+      if (findError) throw findError;
+
+      let joined = false;
+      if (lobbies && lobbies.length > 0) {
+        // Try to join one that isn't full (exclude current user stale records)
+        const tenSecondsAgo = new Date(Date.now() - 10000).toISOString();
+        for (const lobby of lobbies) {
+          const { count } = await supabase
+            .from("game_players")
+            .select("*", { count: "exact", head: true })
+            .eq("room_id", lobby.id)
+            .gt("last_seen_at", tenSecondsAgo)
+            .neq("user_id", userId);
+
+          // Join if room has exactly one other active player (perfect match)
+          // AND it's not the room the user might already be in (if they are re-matching)
+          if (count === 1 && lobby.id !== room?.id) {
+            await joinOrCreateRoom(lobby.code);
+            joined = true;
+            break;
+          }
+        }
+
+        // If we didn't find a perfect match, try joining any non-full room that isn't ours
+        if (!joined) {
+          for (const lobby of lobbies) {
+            const { count } = await supabase
+              .from("game_players")
+              .select("*", { count: "exact", head: true })
+              .eq("room_id", lobby.id)
+              .gt("last_seen_at", tenSecondsAgo)
+              .neq("user_id", userId);
+
+            if (count === 1 && lobby.id !== room?.id) {
+              await joinOrCreateRoom(lobby.code);
+              joined = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (!joined) {
+        const newCode = `${gameType.substring(0, 3).toUpperCase()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+        await joinOrCreateRoom(newCode);
+      }
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "An unknown error occurred",
+      );
+    }
+  }, [gameType, userId, joinOrCreateRoom, room?.id]);
+
   return {
     room,
     players,
+    onlineCount,
     error,
     joinOrCreateRoom,
+    findOrCreateMatch,
     leaveRoom,
     updateRoomState,
     updateRoomStatus,

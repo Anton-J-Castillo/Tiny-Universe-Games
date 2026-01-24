@@ -1,6 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/components/auth/AuthContext";
+import { getPersistentGuestId } from "@/lib/multiplayer/identity";
 import { Car } from "./CarModels";
 import { generateQuestion, Question } from "./QuestionGenerator";
 import Speedometer from "./Speedometer";
@@ -34,6 +37,26 @@ export default function RacingGame({
   const TOTAL_LAPS = 3;
   const TRACK_LENGTH = 1000;
   const QUESTION_INTERVAL = 4000; // 4 seconds per question
+
+  const { user } = useAuth();
+  const userId = useMemo(() => user?.id || getPersistentGuestId(), [user]);
+
+  // Global Presence Tracking
+  useEffect(() => {
+    const channel = supabase.channel("global-presence:knowledge-racing", {
+      config: { presence: { key: userId } },
+    });
+
+    channel.subscribe(async (status) => {
+      if (status === "SUBSCRIBED") {
+        await channel.track({ online_at: new Date().toISOString() });
+      }
+    });
+
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [userId]);
 
   const [racers, setRacers] = useState<Racer[]>(() => {
     const cpuCount = mode === "cpu" ? 3 : mode === "versus" ? 1 : 7;
@@ -216,8 +239,8 @@ export default function RacingGame({
               {mode === "cpu"
                 ? "CPU BATTLE"
                 : mode === "versus"
-                ? "VERSUS"
-                : "MULTIPLAYER RACE"}
+                  ? "VERSUS"
+                  : "MULTIPLAYER RACE"}
             </span>
             {mode === "cpu" && (
               <span
@@ -225,8 +248,8 @@ export default function RacingGame({
                   difficulty === "easy"
                     ? "bg-green-500/10 border-green-500 text-green-400"
                     : difficulty === "hard"
-                    ? "bg-red-500/10 border-red-500 text-red-400"
-                    : "bg-blue-500/10 border-blue-500 text-blue-400"
+                      ? "bg-red-500/10 border-red-500 text-red-400"
+                      : "bg-blue-500/10 border-blue-500 text-blue-400"
                 }`}
               >
                 {difficulty.toUpperCase()}
@@ -247,14 +270,14 @@ export default function RacingGame({
                   currentQuestion.subject === "math"
                     ? "bg-indigo-500"
                     : currentQuestion.subject === "english"
-                    ? "bg-emerald-500"
-                    : currentQuestion.subject === "history"
-                    ? "bg-yellow-500 text-black"
-                    : currentQuestion.subject === "science"
-                    ? "bg-blue-500"
-                    : currentQuestion.subject === "vocabulary"
-                    ? "bg-rose-500"
-                    : "bg-purple-500"
+                      ? "bg-emerald-500"
+                      : currentQuestion.subject === "history"
+                        ? "bg-yellow-500 text-black"
+                        : currentQuestion.subject === "science"
+                          ? "bg-blue-500"
+                          : currentQuestion.subject === "vocabulary"
+                            ? "bg-rose-500"
+                            : "bg-purple-500"
                 }`}
               >
                 {currentQuestion.subject.toUpperCase()}
@@ -279,8 +302,8 @@ export default function RacingGame({
                         ? isCorrect
                           ? "bg-green-600 border-2 border-green-400"
                           : isSelected
-                          ? "bg-red-600 border-2 border-red-400"
-                          : "bg-neutral-800 opacity-50"
+                            ? "bg-red-600 border-2 border-red-400"
+                            : "bg-neutral-800 opacity-50"
                         : "bg-neutral-800 hover:bg-neutral-700 border-2 border-neutral-700"
                     }`}
                   >

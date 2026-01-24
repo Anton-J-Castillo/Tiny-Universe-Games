@@ -79,11 +79,15 @@ export function WordDisplay({
               >
                 <span
                   className={`${
-                    guessedLetters.includes(letter) || reveal
+                    guessedLetters.some(
+                      (l) => l.toLowerCase() === letter.toLowerCase(),
+                    ) || reveal
                       ? "visible"
                       : "invisible"
                   } ${
-                    !guessedLetters.includes(letter) && reveal
+                    !guessedLetters.some(
+                      (l) => l.toLowerCase() === letter.toLowerCase(),
+                    ) && reveal
                       ? "text-red-500"
                       : ""
                   }`}
