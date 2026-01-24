@@ -91,14 +91,7 @@ export interface InfiltratorRoom {
   tasksNeeded: number;
   readyPlayers: string[];
   isPrivate: boolean;
-  settings: {
-    impostorCount: number;
-    discussionTime: number;
-    votingTime: number;
-    tasksTime: number;
-    lightsOutTime: number;
-    forcedRoles?: Record<string, InfiltratorRole>;
-  };
+  settings: InfiltratorSettings;
   movementLogs: MovementLog[];
   lastKillOutcome?: {
     victimId: string;
@@ -107,6 +100,19 @@ export interface InfiltratorRoom {
   };
   messages: ChatMessage[];
   votes: Record<string, string>;
+  assignments?: Record<
+    string,
+    { role: InfiltratorRole; tasks: InfiltratorTask[] }
+  >;
+}
+
+export interface InfiltratorSettings {
+  impostorCount: number;
+  discussionTime: number;
+  votingTime: number;
+  tasksTime: number;
+  lightsOutTime: number;
+  forcedRoles?: Record<string, InfiltratorRole>;
 }
 
 export interface InfiltratorNotification {
