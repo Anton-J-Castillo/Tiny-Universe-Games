@@ -205,7 +205,7 @@ export default function InfiltratorGame() {
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   return (
-    <div className="w-full min-h-screen bg-nexus-dark text-white overflow-hidden">
+    <div className="w-full min-h-screen bg-background text-foreground overflow-hidden">
       <AnimatePresence mode="wait">
         {phase === "HOME" && (
           <InfiltratorLobby

@@ -183,11 +183,11 @@ export default function UltimateTicTacToeGame() {
 
   if (phase === "HUB") {
     return (
-      <div className="flex flex-col items-center gap-12 py-24 bg-nexus-dark min-h-[85vh]">
+      <div className="flex flex-col items-center gap-12 py-24 bg-background min-h-[85vh]">
         <motion.h1
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="text-6xl sm:text-[10rem] font-black italic tracking-tighter bg-linear-to-b from-white to-white/20 bg-clip-text text-transparent uppercase text-center leading-[0.8]"
+          className="text-6xl sm:text-[10rem] font-black italic tracking-tighter text-foreground uppercase text-center leading-[0.8]"
         >
           ULTIMATE <br />{" "}
           <span className="text-4xl sm:text-7xl">TIC TAC TOE</span>
@@ -196,7 +196,7 @@ export default function UltimateTicTacToeGame() {
         <div className="flex flex-col md:flex-row gap-8 sm:gap-12 pt-6 sm:pt-10 w-full max-w-5xl px-4">
           <button
             onClick={() => setMode("CPU")}
-            className="group relative flex-1 px-8 sm:px-20 py-8 sm:py-12 bg-white/5 border border-white/10 rounded-2xl sm:rounded-[3rem] hover:bg-white/10 transition-all font-black text-2xl sm:text-4xl italic text-nexus-blue overflow-hidden"
+            className="group relative flex-1 px-8 sm:px-20 py-8 sm:py-12 bg-card border-4 border-kid-blue rounded-2xl sm:rounded-[3rem] hover:scale-[1.02] transition-all font-black text-2xl sm:text-4xl italic text-kid-blue overflow-hidden shadow-xl"
           >
             <div className="absolute inset-0 bg-linear-to-tr from-nexus-blue/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <div className="relative z-10 text-center">
@@ -212,7 +212,7 @@ export default function UltimateTicTacToeGame() {
               setInternalSearching(true);
               findOrCreateMatch().then(() => setInternalSearching(false));
             }}
-            className="group relative flex-1 px-8 sm:px-20 py-8 sm:py-12 bg-white/5 border border-white/10 rounded-2xl sm:rounded-[3rem] hover:bg-white/10 transition-all font-black text-2xl sm:text-4xl italic text-nexus-violet overflow-hidden"
+            className="group relative flex-1 px-8 sm:px-20 py-8 sm:py-12 bg-card border-4 border-kid-purple rounded-2xl sm:rounded-[3rem] hover:scale-[1.02] transition-all font-black text-2xl sm:text-4xl italic text-kid-purple overflow-hidden shadow-xl"
           >
             <div className="absolute inset-0 bg-linear-to-tr from-nexus-violet/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <div className="relative z-10 text-center">
@@ -244,9 +244,9 @@ export default function UltimateTicTacToeGame() {
     );
 
   return (
-    <div className="flex flex-col items-center gap-4 sm:gap-12 py-4 sm:py-12 px-4 sm:px-8 max-w-[2000px] mx-auto w-full min-h-[95vh]">
+    <div className="flex flex-col items-center gap-4 sm:gap-12 py-4 sm:py-12 px-4 sm:px-8 max-w-[2000px] mx-auto w-full min-h-[95vh] bg-background text-foreground">
       {/* Header with opponent info */}
-      <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-white/5 p-4 sm:p-8 rounded-2xl sm:rounded-[3rem] border border-white/10 backdrop-blur-3xl shadow-4xl relative overflow-hidden gap-4 sm:gap-0">
+      <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-card p-4 sm:p-8 rounded-2xl sm:rounded-[3rem] border-4 border-border shadow-xl relative overflow-hidden gap-4 sm:gap-0">
         <button
           onClick={() => setMode(null)}
           className="text-gray-500 hover:text-white font-black text-[8px] sm:text-[10px] uppercase italic tracking-[0.3em] z-10 transition-colors self-start sm:self-auto"
@@ -300,10 +300,6 @@ export default function UltimateTicTacToeGame() {
 
       {/* Game Board */}
       <div className="flex-1 w-full flex items-center justify-center relative">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-[35rem] font-black text-white/2 select-none pointer-events-none italic tracking-tighter uppercase leading-none">
-          ULTIMATE
-        </div>
-
         <div className="w-full max-w-[950px] transform scale-110 shadow-4xl rounded-3xl overflow-hidden border border-white/5">
           <UltimateBoard
             board={board}

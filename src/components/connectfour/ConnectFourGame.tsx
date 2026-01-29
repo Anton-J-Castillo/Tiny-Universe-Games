@@ -173,7 +173,7 @@ export default function ConnectFourGame() {
         <motion.h1
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="text-6xl sm:text-8xl font-black italic tracking-tighter bg-linear-to-b from-white to-white/20 bg-clip-text text-transparent uppercase text-center"
+          className="text-6xl sm:text-8xl font-black italic tracking-tighter text-foreground uppercase text-center"
         >
           CONNECT FOUR
         </motion.h1>
@@ -181,7 +181,7 @@ export default function ConnectFourGame() {
         <div className="flex gap-12">
           <button
             onClick={() => setMode("CPU")}
-            className="group relative px-20 py-12 bg-white/5 border border-white/10 rounded-[3rem] hover:bg-white/10 transition-all font-black text-4xl italic text-nexus-cyan overflow-hidden"
+            className="group relative px-20 py-12 bg-card border-4 border-kid-blue rounded-[3rem] hover:scale-[1.02] transition-all font-black text-4xl italic text-kid-blue overflow-hidden shadow-xl"
           >
             <div className="absolute inset-0 bg-linear-to-tr from-nexus-cyan/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <div className="relative z-10">VS CPU</div>
@@ -195,7 +195,7 @@ export default function ConnectFourGame() {
               setInternalSearching(true);
               findOrCreateMatch().then(() => setInternalSearching(false));
             }}
-            className="group relative px-20 py-12 bg-white/5 border border-white/10 rounded-[3rem] hover:bg-white/10 transition-all font-black text-4xl italic text-blue-500 overflow-hidden"
+            className="group relative px-20 py-12 bg-card border-4 border-kid-purple rounded-[3rem] hover:scale-[1.02] transition-all font-black text-4xl italic text-kid-purple overflow-hidden shadow-xl"
           >
             <div className="absolute inset-0 bg-linear-to-tr from-blue-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <div className="relative z-10">ONLINE</div>
@@ -219,12 +219,12 @@ export default function ConnectFourGame() {
         <motion.h1
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="text-6xl font-black italic tracking-tighter bg-linear-to-b from-white to-white/20 bg-clip-text text-transparent uppercase"
+          className="text-6xl font-black italic tracking-tighter text-foreground uppercase"
         >
           SELECT DIFFICULTY
         </motion.h1>
 
-        <div className="w-full max-w-xl space-y-6 bg-white/5 p-12 rounded-[3.5rem] border border-white/10 backdrop-blur-3xl shadow-3xl overflow-hidden relative">
+        <div className="w-full max-w-xl space-y-6 bg-card p-12 rounded-[3.5rem] border-4 border-border shadow-xl overflow-hidden relative">
           <div className="absolute top-0 right-0 w-40 h-40 bg-red-500/10 rounded-full blur-[80px] -mr-20 -mt-20" />
           <div className="absolute bottom-0 left-0 w-40 h-40 bg-yellow-500/10 rounded-full blur-[80px] -ml-20 -mb-20" />
 
@@ -278,8 +278,8 @@ export default function ConnectFourGame() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-6 sm:gap-12 py-6 sm:py-12 px-4 sm:px-8 max-w-[1900px] mx-auto w-full min-h-[95vh]">
-      <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-white/5 p-4 sm:p-8 rounded-2xl sm:rounded-[3rem] border border-white/10 backdrop-blur-3xl shadow-4xl relative overflow-hidden gap-4 sm:gap-0">
+    <div className="flex flex-col items-center gap-6 sm:gap-12 py-6 sm:py-12 px-4 sm:px-8 max-w-[1900px] mx-auto w-full min-h-[95vh] bg-background text-foreground">
+      <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-card p-4 sm:p-8 rounded-2xl sm:rounded-[3rem] border-4 border-border shadow-xl relative overflow-hidden gap-4 sm:gap-0">
         <div className="absolute inset-0 bg-linear-to-r from-red-500/10 via-transparent to-yellow-500/10 pointer-events-none" />
         <button
           onClick={() => setMode(null)}
@@ -337,10 +337,6 @@ export default function ConnectFourGame() {
       </div>
 
       <div className="flex-1 w-full flex items-center justify-center relative">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-[35rem] font-black text-white/2 select-none pointer-events-none italic tracking-tighter uppercase leading-none">
-          GRAVITY
-        </div>
-
         <div className="w-full max-w-[1000px] transform scale-105 perspective-1000">
           <ConnectFourBoard
             board={board}

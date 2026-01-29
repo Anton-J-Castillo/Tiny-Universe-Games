@@ -27,7 +27,7 @@ export default function KnowledgeRacingGame() {
     "cpu" | "versus" | "race" | null
   >(null);
   const [difficulty, setDifficulty] = useState<"easy" | "normal" | "hard">(
-    "normal"
+    "normal",
   );
   const [selectedCar, setSelectedCar] = useState<Car | null>(null);
   const [results, setResults] = useState<ResultsData | null>(null);
@@ -112,25 +112,25 @@ export default function KnowledgeRacingGame() {
     const medal = medals[results.placement - 1] || "🏁";
 
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen px-4">
-        <div className="max-w-2xl w-full bg-neutral-900 rounded-3xl border-2 border-neutral-800 p-12 text-center">
+      <div className="flex flex-col items-center justify-center min-h-screen px-4 bg-background text-foreground">
+        <div className="max-w-2xl w-full bg-card rounded-3xl border-4 border-border p-12 text-center shadow-xl">
           <div className="text-9xl mb-6">{medal}</div>
           <h2 className="text-5xl font-black mb-4">
             {results.placement === 1
               ? "VICTORY!"
               : results.placement <= 3
-              ? "PODIUM FINISH!"
-              : "RACE COMPLETE!"}
+                ? "PODIUM FINISH!"
+                : "RACE COMPLETE!"}
           </h2>
-          <div className="text-3xl text-gray-400 mb-8">
+          <div className="text-3xl text-muted-foreground mb-8">
             {results.placement}
             {results.placement === 1
               ? "st"
               : results.placement === 2
-              ? "nd"
-              : results.placement === 3
-              ? "rd"
-              : "th"}{" "}
+                ? "nd"
+                : results.placement === 3
+                  ? "rd"
+                  : "th"}{" "}
             Place
           </div>
 
@@ -142,7 +142,7 @@ export default function KnowledgeRacingGame() {
           <div className="flex gap-4 justify-center">
             <button
               onClick={handlePlayAgain}
-              className="bg-indigo-600 hover:bg-indigo-500 px-8 py-4 rounded-xl font-bold text-lg transition-colors"
+              className="bg-kid-purple hover:scale-105 px-8 py-4 rounded-xl font-black text-white text-lg transition-all shadow-lg"
             >
               Play Again
             </button>

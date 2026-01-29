@@ -16,7 +16,7 @@ export default function WordlePage() {
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="max-w-md w-full text-center space-y-6 bg-nexus-dark/50 p-12 rounded-3xl border border-white/5 shadow-2xl backdrop-blur-md"
+          className="max-w-md w-full text-center space-y-6 bg-card p-12 rounded-3xl border-4 border-border shadow-xl"
         >
           <div className="mx-auto h-20 w-20 rounded-full bg-nexus-cyan/20 flex items-center justify-center text-nexus-cyan mb-6">
             <svg
@@ -33,8 +33,10 @@ export default function WordlePage() {
               />
             </svg>
           </div>
-          <h1 className="text-3xl font-black text-white">Login Required</h1>
-          <p className="text-gray-400">
+          <h1 className="text-3xl font-black text-foreground">
+            Login Required
+          </h1>
+          <p className="text-muted-foreground">
             Wordle is a competitive daily game with a global leaderboard. Please
             sign in to play and track your score.
           </p>
@@ -47,7 +49,7 @@ export default function WordlePage() {
             </Link>
             <Link
               href="/"
-              className="w-full py-3 text-gray-500 font-bold hover:text-white transition-colors"
+              className="w-full py-3 text-muted-foreground font-bold hover:text-foreground transition-colors"
             >
               Back to Games
             </Link>

@@ -55,54 +55,56 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* Restore Original Nexus Brand Palette */
-  --color-nexus-cyan: oklch(0.7 0.25 200);
-  --color-nexus-blue: oklch(0.5 0.2 250);
-  --color-nexus-purple: oklch(0.6 0.2 300);
-  --color-nexus-dark: oklch(0.12 0.02 250);
+  /* Kid-Friendly Palette */
+  --color-kid-red: #ff4d4d;
+  --color-kid-yellow: #ffd93d;
+  --color-kid-blue: #6bcbff;
+  --color-kid-orange: #ff9f29;
+  --color-kid-green: #6bcb77;
+  --color-kid-purple: #9974d0;
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --radius: 1rem;
+  --background: oklch(0.99 0.01 250); /* Very light blue-ish white */
+  --foreground: oklch(0.2 0.05 250); /* Dark blue-ish grey */
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.2 0.05 250);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --popover-foreground: oklch(0.2 0.05 250);
+  --primary: #6bcbff; /* Sky Blue */
+  --primary-foreground: oklch(1 0 0);
+  --secondary: #ffd93d; /* Sun Yellow */
+  --secondary-foreground: oklch(0.2 0.05 250);
+  --muted: oklch(0.95 0.02 250);
+  --muted-foreground: oklch(0.4 0.05 250);
+  --accent: #ff9f29; /* Soft Orange */
+  --accent-foreground: oklch(1 0 0);
+  --destructive: #ff4d4d;
+  --border: oklch(0.9 0.03 250);
+  --input: oklch(0.9 0.03 250);
+  --ring: #6bcbff;
 }
 
 .dark {
-  --background: oklch(0.2 0 0); /* Restore Professional Dark Grey */
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.35 0 0); /* Light Grey relative to background */
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.35 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.65 0.25 260); /* Electric Blue/Violet */
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.3 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.3 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.6 0.2 200); /* Neon Cyan */
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.5 0.2 20);
-  --border: oklch(0.4 0 0);
-  --input: oklch(0.4 0 0);
-  --ring: oklch(0.6 0.2 200);
+  --background: oklch(0.15 0.05 250); /* Deep Playful Blue */
+  --foreground: oklch(0.98 0.01 250);
+  --card: oklch(0.2 0.06 250); /* Slightly lighter deep blue */
+  --card-foreground: oklch(0.98 0.01 250);
+  --popover: oklch(0.2 0.06 250);
+  --popover-foreground: oklch(0.98 0.01 250);
+  --primary: #6bcbff;
+  --primary-foreground: oklch(1 0 0);
+  --secondary: #ffd93d;
+  --secondary-foreground: oklch(0.2 0.05 250);
+  --muted: oklch(0.25 0.05 250);
+  --muted-foreground: oklch(0.7 0.03 250);
+  --accent: #ff9f29;
+  --accent-foreground: oklch(1 0 0);
+  --destructive: #ff4d4d;
+  --border: oklch(0.3 0.05 250);
+  --input: oklch(0.3 0.05 250);
+  --ring: #6bcbff;
 }
 
 @layer base {

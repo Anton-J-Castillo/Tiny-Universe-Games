@@ -55,7 +55,7 @@ export default function WordleGame() {
         user.id,
         username,
         numGuesses,
-        mode
+        mode,
       );
 
       if (error) {
@@ -67,7 +67,7 @@ export default function WordleGame() {
 
       refreshLeaderboard();
     },
-    [user, mode, refreshLeaderboard]
+    [user, mode, refreshLeaderboard],
   );
 
   // Load Initial Word
@@ -215,7 +215,7 @@ export default function WordleGame() {
         JSON.stringify({
           guesses: newGuesses,
           result,
-        })
+        }),
       );
     } else {
       localStorage.setItem(
@@ -224,7 +224,7 @@ export default function WordleGame() {
           guesses: newGuesses,
           targetWord, // Must persist target word for endless!
           result,
-        })
+        }),
       );
     }
   }, [
@@ -248,7 +248,7 @@ export default function WordleGame() {
         setCurrentGuess((prev) => prev + key);
       }
     },
-    [currentGuess, gameOver, submitGuess]
+    [currentGuess, gameOver, submitGuess],
   );
 
   useEffect(() => {
@@ -260,17 +260,17 @@ export default function WordleGame() {
   }, [onKeyPress]);
 
   return (
-    <div className="flex flex-col lg:flex-row items-start justify-center gap-12 w-full max-w-6xl mx-auto py-8 text-white px-4">
+    <div className="flex flex-col lg:flex-row items-start justify-center gap-12 w-full max-w-6xl mx-auto py-8 text-foreground px-4 bg-background">
       {/* Game Area */}
       <div className="flex flex-col items-center gap-8 w-full max-w-lg">
         {/* Mode Toggle */}
-        <div className="flex bg-white/5 p-1 rounded-2xl border border-white/10 shadow-inner items-center gap-2">
+        <div className="flex bg-card p-1 rounded-2xl border-4 border-border shadow-sm items-center gap-2">
           <button
             onClick={() => setMode("daily")}
             className={`px-6 py-2 rounded-xl text-xs font-black transition-all ${
               mode === "daily"
-                ? "bg-nexus-cyan text-white shadow-lg"
-                : "text-gray-500 hover:text-white"
+                ? "bg-kid-green text-white shadow-lg"
+                : "text-muted-foreground hover:text-foreground"
             }`}
           >
             DAILY
@@ -279,8 +279,8 @@ export default function WordleGame() {
             onClick={() => setMode("endless")}
             className={`px-6 py-2 rounded-xl text-xs font-black transition-all ${
               mode === "endless"
-                ? "bg-nexus-violet text-white shadow-lg"
-                : "text-gray-500 hover:text-white"
+                ? "bg-kid-purple text-white shadow-lg"
+                : "text-muted-foreground hover:text-foreground"
             }`}
           >
             ENDLESS
@@ -310,7 +310,7 @@ export default function WordleGame() {
           >
             {mode === "daily" ? "WORDLE DAILY" : "WORDLE ENDLESS"}
           </h1>
-          <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">
+          <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">
             {mode === "daily"
               ? `PST Reset at Midnight • ${new Date().toLocaleDateString()}`
               : "Play as many as you want!"}
@@ -331,8 +331,8 @@ export default function WordleGame() {
                   const state = isSubmitted
                     ? getLetterState(guess, j)
                     : char
-                    ? "active"
-                    : "empty";
+                      ? "active"
+                      : "empty";
 
                   return (
                     <motion.div
@@ -344,14 +344,14 @@ export default function WordleGame() {
                         state === "correct"
                           ? "bg-green-500 border-green-500 shadow-[0_0_15px_rgba(34,197,94,0.3)]"
                           : state === "present"
-                          ? "bg-yellow-500 border-yellow-500"
-                          : state === "absent"
-                          ? "bg-gray-700 border-gray-700"
-                          : state === "active"
-                          ? mode === "daily"
-                            ? "border-nexus-cyan scale-105"
-                            : "border-nexus-violet scale-105"
-                          : "border-white/10"
+                            ? "bg-yellow-500 border-yellow-500"
+                            : state === "absent"
+                              ? "bg-gray-700 border-gray-700"
+                              : state === "active"
+                                ? mode === "daily"
+                                  ? "border-nexus-cyan scale-105"
+                                  : "border-nexus-violet scale-105"
+                                : "border-border bg-muted"
                       }`}
                     >
                       {char}
@@ -376,8 +376,8 @@ export default function WordleGame() {
                   gameResult === "won"
                     ? "bg-green-500/20 border-green-500 text-green-400"
                     : gameResult === "lost"
-                    ? "bg-red-500/20 border-red-500 text-red-400"
-                    : "bg-white text-black"
+                      ? "bg-red-500/20 border-red-500 text-red-400"
+                      : "bg-white text-black"
                 }`}
               >
                 {message ||
@@ -438,10 +438,10 @@ export default function WordleGame() {
                       keyState === "correct"
                         ? "bg-green-500 shadow-[0_4px_0_rgb(21,128,61)]"
                         : keyState === "present"
-                        ? "bg-yellow-500 shadow-[0_4px_0_rgb(161,98,7)]"
-                        : keyState === "absent"
-                        ? "bg-gray-800 text-gray-500 shadow-[0_4px_0_rgb(31,41,55)]"
-                        : "bg-white/10 hover:bg-white/20 shadow-[0_4px_0_rgba(255,255,255,0.05)]"
+                          ? "bg-yellow-500 shadow-[0_4px_0_rgb(161,98,7)]"
+                          : keyState === "absent"
+                            ? "bg-gray-800 text-gray-500 shadow-[0_4px_0_rgb(31,41,55)]"
+                            : "bg-white/10 hover:bg-white/20 shadow-[0_4px_0_rgba(255,255,255,0.05)]"
                     }`}
                   >
                     {key}
@@ -454,7 +454,7 @@ export default function WordleGame() {
       </div>
 
       {/* Leaderboard Area */}
-      <div className="w-full max-w-sm lg:sticky lg:top-24 h-fit bg-nexus-dark/50 rounded-3xl border border-white/5 p-8 shadow-2xl backdrop-blur-xl">
+      <div className="w-full max-w-sm lg:sticky lg:top-24 h-fit bg-card rounded-3xl border-4 border-border p-8 shadow-xl">
         <div className="flex items-center justify-between mb-8">
           <div>
             <h2 className="text-xl font-black text-white">Leaderboard</h2>

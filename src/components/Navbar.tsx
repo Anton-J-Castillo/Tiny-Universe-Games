@@ -16,22 +16,22 @@ export default function Navbar() {
   if (pathname.includes("/games/infiltrator")) return null;
 
   return (
-    <nav className="fixed top-0 left-0 right-0 z-50 border-b border-white/10 bg-nexus-dark/80 backdrop-blur-md">
+    <nav className="fixed top-0 left-0 right-0 z-50 border-b-4 border-border bg-background shadow-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
-          className="flex items-center gap-3 transition-opacity hover:opacity-80"
+          className="flex items-center gap-3 transition-transform hover:scale-105"
         >
-          <div className="relative h-8 w-8 overflow-hidden rounded-lg ring-2 ring-nexus-cyan/50">
+          <div className="relative h-10 w-10 overflow-hidden rounded-xl border-2 border-kid-blue shadow-sm">
             <Image
               src="/custom-icon.png"
               alt="Tiny Universe Games Logo"
               fill
-              sizes="32px"
+              sizes="40px"
               className="object-cover"
             />
           </div>
-          <span className="bg-linear-to-r from-accent to-primary bg-clip-text text-xl font-bold text-transparent">
+          <span className="bg-linear-to-r from-kid-red via-kid-yellow to-kid-blue bg-clip-text text-2xl font-black text-transparent tracking-tight">
             Tiny Universe Games
           </span>
         </Link>
@@ -39,33 +39,33 @@ export default function Navbar() {
           {user ? (
             <div className="flex items-center gap-4">
               <div className="flex flex-col items-end">
-                <span className="text-xs font-medium text-gray-400">
-                  Welcome,
+                <span className="text-xs font-black text-muted-foreground uppercase">
+                  Hi there,
                 </span>
-                <span className="text-sm font-bold text-nexus-cyan uppercase tracking-wider">
-                  {username}
+                <span className="text-sm font-black text-kid-blue uppercase tracking-tight">
+                  {username}!
                 </span>
               </div>
               <button
                 onClick={() => signOut()}
-                className="rounded-lg bg-white/5 border border-white/10 px-4 py-2 text-xs font-bold hover:bg-white/10 hover:text-red-400 transition-all hover:border-red-500/50"
+                className="rounded-xl bg-kid-red border-b-4 border-red-700 px-4 py-2 text-xs font-black text-white hover:translate-y-0.5 hover:border-b-2 transition-all"
               >
-                Sign Out
+                LOGOUT
               </button>
             </div>
           ) : (
             <>
               <Link
                 href="/login"
-                className="text-sm font-bold text-gray-400 hover:text-white transition-colors"
+                className="text-sm font-black text-muted-foreground hover:text-primary transition-colors uppercase"
               >
                 Login
               </Link>
               <Link
                 href="/signup"
-                className="rounded-lg bg-linear-to-r from-nexus-cyan to-nexus-blue px-4 py-2 text-sm font-bold text-white shadow-lg shadow-nexus-cyan/20 transition-all hover:scale-105 active:scale-95"
+                className="rounded-xl bg-kid-yellow border-b-4 border-yellow-600 px-5 py-2.5 text-sm font-black text-kid-blue shadow-lg transition-all hover:translate-y-0.5 hover:border-b-2 active:scale-95 uppercase"
               >
-                Sign Up
+                Join Now!
               </Link>
             </>
           )}

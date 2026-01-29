@@ -158,16 +158,16 @@ export default function ChessGame() {
 
   if (!mode) {
     return (
-      <div className="flex flex-col items-center gap-12 py-24 bg-nexus-dark min-h-[85vh]">
+      <div className="flex flex-col items-center gap-12 py-24 bg-background min-h-[85vh]">
         <motion.h1
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="text-9xl font-black italic tracking-tighter bg-linear-to-b from-white to-white/20 bg-clip-text text-transparent uppercase"
+          className="text-9xl font-black italic tracking-tighter text-foreground uppercase border-b-8 border-kid-blue pb-4"
         >
           CHESS
         </motion.h1>
 
-        <div className="w-full max-w-xl space-y-10 bg-white/5 p-12 rounded-[3rem] border border-white/10 backdrop-blur-xl shadow-2xl">
+        <div className="w-full max-w-xl space-y-10 bg-card p-12 rounded-[3rem] border-4 border-border shadow-xl">
           <div>
             <label className="block text-xs font-black text-gray-500 mb-4 uppercase tracking-[0.3em] text-center">
               Bot Intelligence Level
@@ -188,12 +188,11 @@ export default function ChessGame() {
           <div className="grid grid-cols-2 gap-6">
             <button
               onClick={() => setMode("CPU")}
-              className="group relative p-10 bg-white/5 hover:bg-white/10 border border-white/10 rounded-3xl flex flex-col items-center gap-4 transition-all overflow-hidden"
+              className="group relative p-10 bg-card border-4 border-kid-blue rounded-3xl flex flex-col items-center gap-4 transition-all hover:scale-105 shadow-xl"
             >
-              <div className="absolute inset-0 bg-linear-to-tr from-nexus-blue/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
               <span className="text-5xl relative z-10">🤖</span>
-              <span className="font-black text-lg uppercase tracking-widest relative z-10">
-                Local CPU
+              <span className="font-black text-lg uppercase tracking-widest relative z-10 text-kid-blue">
+                VS COMPUTER
               </span>
             </button>
             <button
@@ -202,12 +201,11 @@ export default function ChessGame() {
                 setInternalSearching(true);
                 findOrCreateMatch().then(() => setInternalSearching(false));
               }}
-              className="group relative p-10 bg-white/5 hover:bg-white/10 border border-white/10 rounded-3xl flex flex-col items-center gap-4 transition-all overflow-hidden"
+              className="group relative p-10 bg-card border-4 border-kid-purple rounded-3xl flex flex-col items-center gap-4 transition-all hover:scale-105 shadow-xl"
             >
-              <div className="absolute inset-0 bg-linear-to-tr from-nexus-violet/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
               <span className="text-5xl relative z-10">🌐</span>
-              <span className="font-black text-lg uppercase tracking-widest relative z-10">
-                Online Battle
+              <span className="font-black text-lg uppercase tracking-widest relative z-10 text-kid-purple">
+                VS FRIENDS
               </span>
             </button>
           </div>
@@ -234,8 +232,8 @@ export default function ChessGame() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-6 sm:gap-12 py-6 sm:py-12 px-4 sm:px-8 max-w-[1800px] mx-auto w-full min-h-[90vh]">
-      <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-white/5 p-4 sm:p-8 rounded-2xl sm:rounded-[2.5rem] border border-white/10 backdrop-blur-3xl shadow-2xl relative overflow-hidden gap-4 sm:gap-0">
+    <div className="flex flex-col items-center gap-6 sm:gap-12 py-6 sm:py-12 px-4 sm:px-8 max-w-[1800px] mx-auto w-full min-h-[90vh] bg-background text-foreground">
+      <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-card p-4 sm:p-8 rounded-2xl sm:rounded-[2.5rem] border-4 border-border shadow-xl relative overflow-hidden gap-4 sm:gap-0">
         <button
           onClick={() => setMode(null)}
           className="text-gray-500 hover:text-white font-black uppercase tracking-tighter text-[10px] sm:text-sm z-10 self-start sm:self-auto"
@@ -293,11 +291,6 @@ export default function ChessGame() {
       </div>
 
       <div className="w-full flex-1 flex items-center justify-center relative">
-        {/* Subtle Background Markings */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-[40rem] font-black text-white/2 select-none pointer-events-none italic tracking-tighter">
-          CHESS
-        </div>
-
         <div className="w-full max-w-[850px] aspect-square transform scale-110">
           <ChessBoard
             chess={currentChess}

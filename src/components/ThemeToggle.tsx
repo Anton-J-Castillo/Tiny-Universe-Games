@@ -26,7 +26,7 @@ export function ThemeToggle() {
 
   if (!mounted) {
     return (
-      <div className="h-10 w-10 bg-white/5 border border-white/10 rounded-xl animate-pulse" />
+      <div className="h-10 w-10 bg-muted border-2 border-border rounded-2xl animate-pulse" />
     );
   }
 
@@ -42,7 +42,7 @@ export function ThemeToggle() {
     <div className="relative" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 h-10 px-3 bg-white/5 border border-white/10 rounded-xl hover:bg-white/10 transition-all text-gray-400 hover:text-white"
+        className="flex items-center gap-2 h-10 px-3 bg-card border-2 border-border rounded-2xl hover:scale-105 transition-all text-foreground hover:text-primary"
         title="Change Theme"
       >
         <CurrentIcon size={18} />
@@ -55,7 +55,7 @@ export function ThemeToggle() {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-40 bg-nexus-dark border border-white/10 rounded-xl shadow-2xl overflow-hidden z-50 animate-in fade-in zoom-in duration-200">
+        <div className="absolute right-0 mt-2 w-40 bg-card border-2 border-border rounded-2xl shadow-xl overflow-hidden z-50 animate-in fade-in zoom-in duration-200">
           <div className="p-1">
             {themes.map(({ name, icon: Icon, label }) => (
               <button

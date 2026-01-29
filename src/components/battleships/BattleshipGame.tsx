@@ -289,11 +289,11 @@ export default function BattleshipGame() {
 
   if (phase === "HUB") {
     return (
-      <div className="flex flex-col items-center gap-12 py-24 bg-nexus-dark min-h-[85vh]">
+      <div className="flex flex-col items-center gap-12 py-24 bg-background min-h-[85vh]">
         <motion.h1
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="text-9xl font-black italic tracking-tighter bg-linear-to-b from-white to-white/20 bg-clip-text text-transparent uppercase"
+          className="text-9xl font-black italic tracking-tighter text-foreground uppercase"
         >
           BATTLESHIPS
         </motion.h1>
@@ -305,7 +305,7 @@ export default function BattleshipGame() {
                 setMode("CPU");
                 setLocalPhase("PLACEMENT");
               }}
-              className="group relative flex-1 p-8 sm:px-20 sm:py-12 bg-white/5 border border-white/10 rounded-2xl sm:rounded-[3rem] hover:bg-white/10 transition-all font-black text-2xl sm:text-4xl italic text-nexus-cyan overflow-hidden"
+              className="group relative flex-1 p-8 sm:px-20 sm:py-12 bg-card border-4 border-kid-blue rounded-2xl sm:rounded-[3rem] hover:scale-[1.02] transition-all font-black text-2xl sm:text-4xl italic text-kid-blue overflow-hidden shadow-xl"
             >
               <div className="absolute inset-0 bg-linear-to-tr from-nexus-cyan/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
               <div className="relative z-10 text-center">VS CPU</div>
@@ -315,7 +315,7 @@ export default function BattleshipGame() {
             </button>
             <button
               onClick={() => setMode("ONLINE")}
-              className="group relative flex-1 p-8 sm:px-20 sm:py-12 bg-white/5 border border-white/10 rounded-2xl sm:rounded-[3rem] hover:bg-white/10 transition-all font-black text-2xl sm:text-4xl italic text-blue-500 overflow-hidden"
+              className="group relative flex-1 p-8 sm:px-20 sm:py-12 bg-card border-4 border-kid-purple rounded-2xl sm:rounded-[3rem] hover:scale-[1.02] transition-all font-black text-2xl sm:text-4xl italic text-kid-purple overflow-hidden shadow-xl"
             >
               <div className="absolute inset-0 bg-linear-to-tr from-blue-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
               <div className="relative z-10 text-center">ONLINE</div>
@@ -393,8 +393,8 @@ export default function BattleshipGame() {
 
   if (phase === "PLACEMENT") {
     return (
-      <div className="flex flex-col items-center gap-8 sm:gap-12 py-8 sm:py-12 px-4 sm:px-8 max-w-[1900px] mx-auto w-full min-h-[90vh]">
-        <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-white/5 p-4 sm:p-8 rounded-2xl sm:rounded-[2.5rem] border border-white/10 backdrop-blur-3xl shadow-4xl relative overflow-hidden gap-6 sm:gap-0">
+      <div className="flex flex-col items-center gap-8 sm:gap-12 py-8 sm:py-12 px-4 sm:px-8 max-w-[1900px] mx-auto w-full min-h-[90vh] bg-background text-foreground">
+        <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-card p-4 sm:p-8 rounded-2xl sm:rounded-[2.5rem] border-4 border-border shadow-xl relative overflow-hidden gap-6 sm:gap-0">
           <button
             onClick={() => setMode(null)}
             className="text-gray-500 hover:text-white font-black uppercase text-[10px] sm:text-xs tracking-[0.2em] italic z-10 order-2 sm:order-0"
@@ -418,10 +418,7 @@ export default function BattleshipGame() {
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-[1fr_450px] gap-16 w-full flex-1">
-          <div className="flex items-center justify-center p-12 bg-white/5 rounded-[3.5rem] border border-white/5 backdrop-blur-sm shadow-2xl relative overflow-hidden">
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-[40rem] font-black text-white/2 pointer-events-none select-none italic tracking-tighter uppercase leading-none">
-              GRID
-            </div>
+          <div className="flex items-center justify-center p-12 bg-card rounded-[3.5rem] border-4 border-border shadow-xl relative overflow-hidden">
             <div className="w-full max-w-[850px] transform scale-110">
               <BattleshipBoard
                 ships={localMyShips}
@@ -454,8 +451,8 @@ export default function BattleshipGame() {
 
   if (phase === "BATTLE") {
     return (
-      <div className="flex flex-col items-center gap-8 sm:gap-12 py-8 sm:py-12 px-4 sm:px-8 max-w-[1900px] mx-auto w-full min-h-[95vh]">
-        <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-white/5 p-4 sm:p-8 rounded-2xl sm:rounded-[2.5rem] border border-white/10 backdrop-blur-3xl shadow-4xl relative overflow-hidden gap-6 sm:gap-4">
+      <div className="flex flex-col items-center gap-8 sm:gap-12 py-8 sm:py-12 px-4 sm:px-8 max-w-[1900px] mx-auto w-full min-h-[95vh] bg-background text-foreground">
+        <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-card p-4 sm:p-8 rounded-2xl sm:rounded-[2.5rem] border-4 border-border shadow-xl relative overflow-hidden gap-6 sm:gap-4">
           <button
             onClick={() => setMode(null)}
             className="text-gray-500 hover:text-white font-black text-[10px] sm:text-xs uppercase italic tracking-widest z-10 order-2 sm:order-0"

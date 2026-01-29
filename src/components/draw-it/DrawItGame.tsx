@@ -18,6 +18,7 @@ interface Guess {
 
 interface DrawItRoomState extends Record<string, unknown> {
   currentDrawerId: string | null;
+  nextDrawerId?: string | null;
   currentWord: string | null;
   round: number;
   guesses: Guess[];
@@ -25,19 +26,112 @@ interface DrawItRoomState extends Record<string, unknown> {
   usedDrawers: string[];
   lastPath: DrawPath | null;
   clearTrigger: number;
+  undoTrigger: number;
+  redoTrigger: number;
+  canvasSnapshot?: string | null;
+  roundStartedAt: number | null;
 }
 
 const WORDS = [
-  "APPLE",
-  "BANANA",
-  "COMPUTER",
-  "SPACE",
-  "MOON",
+  "HELICOPTER",
+  "ELEPHANT",
+  "PENGUIN",
+  "TELESCOPE",
+  "RAINBOW",
+  "SKELETON",
+  "PUMPKIN",
+  "GIRAFFE",
+  "PYRAMID",
+  "BICYCLE",
+  "VOLCANO",
+  "TRUMPET",
+  "JAA",
+  "COMPASS",
+  "TOASTER",
+  "ROOSTER",
+  "HAMMOCK",
+  "WHISTLE",
+  "DOLPHIN",
+  "FEATHER",
+  "BALLOON",
+  "LANTERN",
+  "TRACTOR",
+  "PARROT",
+  "ANCHOR",
+  "ROCKET",
+  "TURTLE",
+  "CACTUS",
+  "CANDLE",
   "GUITAR",
-  "DRAGON",
+  "BANANA",
+  "SPIDER",
+  "BRIDGE",
+  "CAMERA",
+  "FLOWER",
+  "ISLAND",
+  "LADDER",
+  "PENCIL",
+  "TOMATO",
+  "WINDOW",
+  "BASKET",
+  "CHEESE",
+  "HAMMER",
+  "NEEDLE",
+  "PILLOW",
+  "SNAKE",
+  "SPOON",
+  "SWORD",
+  "TIGER",
+  "WATCH",
+  "ZEBRA",
+  "APPLE",
+  "BREAD",
+  "CHAIR",
+  "CLOCK",
+  "CLOUD",
+  "COOKIE",
+  "DRUM",
+  "EARTH",
+  "FENCE",
+  "FORK",
+  "GHOST",
+  "GLOVE",
+  "GRAPE",
+  "GRASS",
+  "HEART",
+  "HOUSE",
+  "KITE",
+  "LEMON",
+  "LIGHT",
+  "MOON",
+  "MOUSE",
+  "OCEAN",
+  "ONION",
+  "PANTS",
+  "PHONE",
+  "PIANO",
+  "PLANE",
+  "PLANT",
+  "RADIO",
+  "RIVER",
   "ROBOT",
-  "CASTLE",
-  "PIZZA",
+  "SHIRT",
+  "SHOE",
+  "SNAIL",
+  "SOCK",
+  "STAR",
+  "SUN",
+  "TABLE",
+  "TOOTH",
+  "TRAIN",
+  "TREE",
+  "TRUCK",
+  "WATER",
+  "WHALE",
+  "WHEEL",
+  "WINGS",
+  "WORLD",
+  "WORM",
 ];
 
 export default function DrawItGame() {
@@ -68,6 +162,28 @@ export default function DrawItGame() {
   const [internalSearching, setInternalSearching] = useState(false);
   const [guessInput, setGuessInput] = useState("");
 
+  const [showLandscapeWarning, setShowLandscapeWarning] = useState(false);
+
+  // Detect Mobile Portrait
+  React.useEffect(() => {
+    const checkOrientation = () => {
+      // Check if screen width is mobile-sized and in portrait
+      const isMobile = window.innerWidth <= 768;
+      const isPortrait = window.innerHeight > window.innerWidth;
+
+      // Only show if we explicitly detect mobile portrait
+      if (isMobile && isPortrait) {
+        // Double check not to annoy if already in landscape or desktop
+        setShowLandscapeWarning(true);
+      }
+    };
+
+    // Check on mount and resize
+    checkOrientation();
+    window.addEventListener("resize", checkOrientation);
+    return () => window.removeEventListener("resize", checkOrientation);
+  }, []);
+
   // Derived
   const phase = useMemo<GamePhase>(() => {
     if (!dbRoom) return internalSearching ? "SEARCHING" : "HUB";
@@ -97,6 +213,112 @@ export default function DrawItGame() {
     () => (dbRoom?.state?.clearTrigger as number) || 0,
     [dbRoom?.state?.clearTrigger],
   );
+  const undoTrigger = useMemo(
+    () => (dbRoom?.state?.undoTrigger as number) || 0,
+    [dbRoom?.state?.undoTrigger],
+  );
+  const redoTrigger = useMemo(
+    () => (dbRoom?.state?.redoTrigger as number) || 0,
+    [dbRoom?.state?.redoTrigger],
+  );
+  const canvasSnapshot = useMemo(
+    () => (dbRoom?.state?.canvasSnapshot as string) || null,
+    [dbRoom?.state?.canvasSnapshot],
+  );
+  const roundStartedAt = useMemo(
+    () => (dbRoom?.state?.roundStartedAt as number) || null,
+    [dbRoom?.state?.roundStartedAt],
+  );
+
+  const sortedPlayers = useMemo(() => {
+    if (!dbPlayers) return [];
+    return [...dbPlayers].sort((a, b) => {
+      if (a.user_id === userId) return -1;
+      if (b.user_id === userId) return 1;
+
+      // DURING ACTUAL PLAY: Sort by score
+      if (dbRoom?.status === "PLAYING" || dbRoom?.status === "INTERMISSION") {
+        const scoreA = dbRoom?.state?.scores?.[a.user_id] || 0;
+        const scoreB = dbRoom?.state?.scores?.[b.user_id] || 0;
+        if (scoreB !== scoreA) return scoreB - scoreA;
+      }
+
+      // Hub or tie-breaker: Stable by ID (joined order would need joined_at, using ID as proxy)
+      return a.user_id.localeCompare(b.user_id);
+    });
+  }, [dbPlayers, dbRoom?.state?.scores, dbRoom?.status, userId]);
+
+  const [timeLeft, setTimeLeft] = useState(60);
+
+  // Synced Round Timer
+  React.useEffect(() => {
+    if (phase !== "PLAYING" || !roundStartedAt) return;
+
+    const interval = setInterval(async () => {
+      const elapsed = Math.floor((Date.now() - roundStartedAt) / 1000);
+      const remaining = Math.max(0, 60 - elapsed);
+      setTimeLeft(remaining);
+
+      if (remaining === 0 && dbRoom?.host_id === userId) {
+        // Auto-cycle round if timer expires (Host only triggers)
+        await updateRoomStatus("INTERMISSION");
+
+        // Logical extract for next word/drawer
+        const roomScores = dbRoom?.state?.scores || {};
+        const roomUsedDrawers = dbRoom?.state?.usedDrawers || [];
+        const roomRound = dbRoom?.state?.round || 1;
+
+        const usedDrawers = [...roomUsedDrawers];
+        const available = dbPlayers.filter(
+          (p) => !usedDrawers.includes(p.user_id),
+        );
+
+        let nextDrawerId: string;
+        let nextUsedDrawers: string[];
+        if (available.length > 0) {
+          nextDrawerId =
+            available[Math.floor(Math.random() * available.length)].user_id;
+          nextUsedDrawers = [...usedDrawers, nextDrawerId];
+        } else {
+          nextDrawerId =
+            dbPlayers[Math.floor(Math.random() * dbPlayers.length)].user_id;
+          nextUsedDrawers = [nextDrawerId];
+        }
+
+        // Set Next Drawer immediately for UI
+        await updateRoomState({ nextDrawerId });
+        await updateRoomStatus("INTERMISSION");
+
+        setTimeout(async () => {
+          await updateRoomState({
+            currentDrawerId: nextDrawerId,
+            nextDrawerId: null, // Clear next drawer
+            currentWord: WORDS[Math.floor(Math.random() * WORDS.length)],
+            round: roomRound + 1,
+            guesses: [],
+            scores: roomScores,
+            usedDrawers: nextUsedDrawers,
+            lastPath: null,
+            clearTrigger: Date.now(),
+            canvasSnapshot: null,
+            roundStartedAt: Date.now(),
+          });
+          await updateRoomStatus("PLAYING");
+        }, 5000);
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [
+    phase,
+    roundStartedAt,
+    dbRoom?.host_id,
+    userId,
+    dbPlayers,
+    dbRoom?.state,
+    updateRoomStatus,
+    updateRoomState,
+  ]);
 
   const handleStartGame = useCallback(async () => {
     if (dbPlayers.length < 1) return;
@@ -113,6 +335,10 @@ export default function DrawItGame() {
       usedDrawers: [userId],
       lastPath: null,
       clearTrigger: Date.now(),
+      canvasSnapshot: null,
+      undoTrigger: 0,
+      redoTrigger: 0,
+      roundStartedAt: Date.now(),
     });
     await updateRoomStatus("PLAYING");
   }, [dbPlayers, userId, updateRoomState, updateRoomStatus]);
@@ -186,6 +412,10 @@ export default function DrawItGame() {
             usedDrawers: nextUsedDrawers,
             lastPath: null,
             clearTrigger: Date.now(),
+            undoTrigger: 0,
+            redoTrigger: 0,
+            canvasSnapshot: null,
+            roundStartedAt: Date.now(),
           });
           await updateRoomStatus("PLAYING");
         }, 5000);
@@ -207,7 +437,7 @@ export default function DrawItGame() {
 
   if (phase === "HUB") {
     return (
-      <div className="flex flex-col items-center gap-12 py-24 bg-nexus-dark min-h-[80vh]">
+      <div className="flex flex-col items-center gap-12 py-24 bg-background min-h-[80vh]">
         <h1 className="text-6xl sm:text-8xl font-black italic tracking-tighter bg-linear-to-r from-nexus-cyan to-blue-500 bg-clip-text text-transparent uppercase text-center">
           DRAW IT
         </h1>
@@ -222,21 +452,21 @@ export default function DrawItGame() {
                   .toUpperCase();
                 joinOrCreateRoom(code);
               }}
-              className="flex-1 group relative p-8 bg-white/5 border border-white/10 rounded-[2rem] hover:bg-white/10 hover:border-nexus-cyan/50 transition-all text-left overflow-hidden"
+              className="flex-1 group relative p-8 bg-card border-4 border-border rounded-[2rem] hover:scale-[1.02] transition-all text-left overflow-hidden shadow-sm"
             >
               <div className="absolute inset-0 bg-linear-to-br from-nexus-cyan/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
               <div className="relative z-10">
                 <div className="text-3xl font-black italic text-nexus-cyan mb-2 text-center">
                   CREATE HUB
                 </div>
-                <div className="text-xs font-bold text-gray-400 uppercase tracking-widest text-center">
+                <div className="text-xs font-bold text-muted-foreground uppercase tracking-widest text-center">
                   Host an art collective
                 </div>
               </div>
             </button>
 
-            <div className="flex-1 group relative p-8 bg-white/5 border border-white/10 rounded-[2rem] hover:bg-white/10 transition-all text-left">
-              <div className="text-3xl font-black italic text-green-500 mb-6 text-center uppercase">
+            <div className="flex-1 group relative p-8 bg-card border-4 border-border rounded-[2rem] hover:scale-[1.02] transition-all text-left shadow-sm">
+              <div className="text-3xl font-black italic text-kid-green mb-6 text-center uppercase">
                 Join Hub
               </div>
               <div className="space-y-4">
@@ -244,7 +474,7 @@ export default function DrawItGame() {
                   type="text"
                   placeholder="ENTER CODE"
                   maxLength={5}
-                  className="w-full bg-black/30 border border-white/10 rounded-xl px-4 py-3 text-center font-black tracking-[0.2em] text-white placeholder:text-white/20 focus:outline-hidden focus:border-green-500/50 transition-colors uppercase"
+                  className="w-full bg-muted border-4 border-border rounded-xl px-4 py-3 text-center font-black tracking-[0.2em] text-foreground placeholder:text-muted-foreground/30 focus:outline-hidden focus:border-kid-green/50 transition-colors uppercase"
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       joinOrCreateRoom(
@@ -276,22 +506,22 @@ export default function DrawItGame() {
                 setInternalSearching(true);
                 findOrCreateMatch().then(() => setInternalSearching(false));
               }}
-              className="flex-1 group relative p-8 bg-blue-600/10 border border-blue-500/20 rounded-[2rem] hover:bg-blue-600/20 hover:border-blue-500/50 transition-all text-left overflow-hidden"
+              className="flex-1 group relative p-8 bg-card border-4 border-kid-blue rounded-[2rem] hover:scale-[1.02] transition-all text-left overflow-hidden shadow-sm"
             >
               <div className="text-3xl font-black italic text-blue-500 mb-2 text-center uppercase">
                 Quick Match
               </div>
-              <div className="text-xs font-bold text-gray-400 uppercase tracking-widest text-center">
+              <div className="text-xs font-bold text-muted-foreground uppercase tracking-widest text-center">
                 {onlineCount} Artists Active
               </div>
             </button>
           </div>
         ) : (
-          <div className="w-full max-w-4xl bg-white/5 border border-white/10 rounded-[3rem] p-12 space-y-8">
+          <div className="w-full max-w-4xl bg-card border-4 border-border rounded-[3rem] p-12 space-y-8 shadow-xl">
             <div className="flex justify-between items-center">
-              <h2 className="text-2xl font-black italic text-white uppercase">
+              <h2 className="text-2xl font-black italic text-foreground uppercase">
                 Art Collective{" "}
-                <span className="text-nexus-cyan">({dbPlayers.length})</span>
+                <span className="text-kid-blue">({dbPlayers.length})</span>
               </h2>
               {dbRoom.host_id === userId && (
                 <button
@@ -305,16 +535,16 @@ export default function DrawItGame() {
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {dbPlayers.map((p) => (
+              {sortedPlayers.map((p) => (
                 <div
                   key={p.user_id}
-                  className="p-6 bg-black/40 rounded-3xl border border-white/10 text-center"
+                  className="p-6 bg-muted border-4 border-border rounded-3xl text-center shadow-sm"
                 >
-                  <div className="text-sm font-black text-white uppercase">
+                  <div className="text-sm font-black text-foreground uppercase">
                     {p.username}
                   </div>
                   {p.user_id === userId && (
-                    <div className="text-[10px] text-nexus-cyan font-bold uppercase mt-1">
+                    <div className="text-[10px] text-kid-blue font-bold uppercase mt-1">
                       (You)
                     </div>
                   )}
@@ -322,9 +552,10 @@ export default function DrawItGame() {
               ))}
             </div>
 
-            <div className="pt-8 border-t border-white/10 flex justify-between items-center">
-              <div className="text-xs font-bold text-gray-500 uppercase tracking-[0.3em]">
-                Code: <span className="text-white ml-2">{dbRoom.code}</span>
+            <div className="pt-8 border-t border-border flex justify-between items-center">
+              <div className="text-xs font-bold text-muted-foreground uppercase tracking-[0.3em]">
+                Code:{" "}
+                <span className="text-foreground ml-2">{dbRoom.code}</span>
               </div>
               <button
                 onClick={() => window.location.reload()}
@@ -347,66 +578,101 @@ export default function DrawItGame() {
     );
 
   return (
-    <div className="flex flex-col gap-4 py-4 px-4 sm:px-8 max-w-full mx-auto w-full min-h-screen bg-nexus-dark">
+    <div className="flex flex-col gap-4 py-4 px-4 sm:px-8 max-w-full mx-auto w-full min-h-screen bg-background text-foreground relative">
+      <AnimatePresence>
+        {showLandscapeWarning && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.9 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/80 backdrop-blur-sm"
+          >
+            <div className="bg-card border-4 border-kid-blue rounded-[2rem] p-8 max-w-sm w-full text-center shadow-2xl space-y-6">
+              <div className="text-6xl animate-bounce">📱</div>
+              <div className="space-y-2">
+                <h3 className="text-2xl font-black italic text-foreground uppercase tracking-tight">
+                  Rotate Device!
+                </h3>
+                <p className="text-sm font-bold text-muted-foreground uppercase tracking-widest">
+                  For the best art experience, please switch to Landscape Mode.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowLandscapeWarning(false)}
+                className="w-full py-4 bg-kid-blue hover:bg-kid-blue/80 rounded-xl text-white font-black uppercase tracking-[0.2em] transition-all"
+              >
+                Got it
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Horizontal Score HUD - Expanded for wide screens */}
-      <div className="w-full flex items-center gap-6 bg-white/5 p-5 rounded-2xl border border-white/10 backdrop-blur-2xl overflow-x-auto no-scrollbar shadow-xl">
-        <div className="flex items-center gap-3 pr-6 border-r border-white/10 shrink-0">
-          <span className="text-xs font-black text-nexus-cyan uppercase tracking-widest italic">
-            Target Sync
-          </span>
-          <div className="text-lg font-black text-white/40">
-            {dbRoom?.state?.round || 0}
+      <div className="w-full flex items-center justify-between bg-card p-5 rounded-2xl border-4 border-border shadow-xl">
+        <div className="flex items-center gap-8">
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="text-xs font-black text-kid-blue uppercase tracking-widest italic">
+              Time Left
+            </span>
+            <div
+              className={`text-lg font-black ${timeLeft < 10 ? "text-kid-red animate-pulse" : "text-foreground"}`}
+            >
+              0:{timeLeft.toString().padStart(2, "0")}
+            </div>
           </div>
         </div>
-        <div className="flex items-center gap-10">
-          {dbPlayers.map((p) => (
-            <div key={p.user_id} className="flex items-center gap-4 shrink-0">
-              <div className="flex flex-col">
-                <span
-                  className={`text-[8px] font-black uppercase tracking-[0.2em] ${p.user_id === dbRoom?.state?.currentDrawerId ? "text-nexus-cyan" : "text-gray-500"}`}
-                >
-                  {p.user_id === dbRoom?.state?.currentDrawerId
-                    ? "Drawing"
-                    : "Agent"}
-                </span>
-                <span className="text-base font-bold text-white truncate max-w-[120px]">
-                  {p.username}
-                </span>
-              </div>
-              <div className="text-2xl font-black italic text-nexus-cyan">
-                {dbRoom?.state?.scores?.[p.user_id] || 0}
-              </div>
-            </div>
-          ))}
+
+        <div className="flex items-center gap-3 shrink-0">
+          <span className="text-xs font-black text-kid-purple uppercase tracking-widest italic">
+            Round
+          </span>
+          <div className="text-lg font-black text-foreground">
+            {dbRoom?.state?.round || 0}
+          </div>
         </div>
       </div>
 
       <div className="flex flex-col lg:flex-row gap-6 w-full flex-1">
         {/* Sidebar: Players & Guesses - High density */}
         <div className="w-full lg:w-80 flex flex-col gap-4">
-          <div className="bg-white/5 p-6 rounded-[2rem] border border-white/10 backdrop-blur-xl flex flex-col gap-4 shadow-2xl">
+          <div className="bg-card p-6 rounded-[2.5rem] border-4 border-border flex flex-col gap-4 shadow-xl">
             <div className="flex justify-between items-center">
-              <h2 className="text-2xl font-black italic text-nexus-cyan uppercase tracking-tighter">
+              <h2 className="text-2xl font-black italic text-foreground uppercase tracking-tighter">
                 Squad
               </h2>
-              <span className="text-xs font-bold text-white/30 uppercase tracking-[0.3em]">
+              <span className="text-xs font-bold text-muted-foreground uppercase tracking-[0.3em]">
                 {dbPlayers.length} Linked
               </span>
             </div>
-            <div className="flex flex-wrap gap-3">
-              {dbPlayers.map((p) => (
+            <div className="flex flex-col gap-3">
+              {sortedPlayers.map((p) => (
                 <div
                   key={p.user_id}
-                  className={`px-5 py-3 rounded-2xl text-xs font-black uppercase tracking-widest border-2 transition-all ${p.user_id === dbRoom?.state?.currentDrawerId ? "bg-nexus-cyan border-nexus-cyan text-black shadow-[0_0_15px_rgba(34,211,238,0.3)]" : "bg-white/5 border-white/10 text-gray-400"}`}
+                  className={`px-5 py-3 rounded-2xl flex items-center justify-between border-4 transition-all ${p.user_id === dbRoom?.state?.currentDrawerId ? "bg-kid-blue border-kid-blue text-black shadow-lg scale-[1.02]" : "bg-muted border-border text-foreground"}`}
                 >
-                  {p.username} {p.user_id === userId ? "(You)" : ""}
+                  <div className="flex flex-col">
+                    <span className="text-sm font-black uppercase tracking-tight">
+                      {p.username}
+                    </span>
+                    {p.user_id === userId && (
+                      <span className="text-[8px] font-bold opacity-60">
+                        (YOU)
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    className={`text-xl font-black italic ${p.user_id === dbRoom?.state?.currentDrawerId ? "text-black" : "text-kid-purple"}`}
+                  >
+                    {dbRoom?.state?.scores?.[p.user_id] || 0}
+                  </div>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="flex-1 bg-white/5 p-6 rounded-[2.5rem] border border-white/10 backdrop-blur-xl flex flex-col gap-4 overflow-hidden shadow-2xl min-h-[300px]">
-            <h2 className="text-2xl font-black italic text-white/40 uppercase tracking-tighter">
+          <div className="flex-1 bg-card p-6 rounded-[2.5rem] border-4 border-border flex flex-col gap-4 overflow-hidden shadow-xl min-h-[300px]">
+            <h2 className="text-2xl font-black italic text-muted-foreground uppercase tracking-tighter">
               Radio Chatter
             </h2>
             <div className="flex-1 overflow-y-auto space-y-4 pr-3 scrollbar-hide">
@@ -415,7 +681,7 @@ export default function DrawItGame() {
                   initial={{ x: -20, opacity: 0 }}
                   animate={{ x: 0, opacity: 1 }}
                   key={i}
-                  className={`p-5 rounded-3xl border-2 transition-all ${g.correct ? "bg-green-500/20 border-green-500 text-green-400 shadow-[0_0_20px_rgba(34,197,94,0.2)]" : "bg-white/5 border-white/5 text-gray-500"}`}
+                  className={`p-5 rounded-3xl border-2 transition-all ${g.correct ? "bg-green-500/20 border-green-500 text-green-700 dark:text-green-400 shadow-[0_0_20px_rgba(34,197,94,0.2)]" : "bg-muted border-border text-muted-foreground"}`}
                 >
                   <span className="text-[10px] font-black uppercase opacity-60 block mb-2 tracking-widest">
                     {g.username}
@@ -427,12 +693,15 @@ export default function DrawItGame() {
               ))}
             </div>
             {!isDrawer && (
-              <form onSubmit={handleGuess} className="mt-4 flex gap-3">
+              <form
+                onSubmit={handleGuess}
+                className="mt-4 hidden lg:flex gap-3"
+              >
                 <input
                   value={guessInput}
                   onChange={(e) => setGuessInput(e.target.value)}
                   placeholder="TYPE GUESS..."
-                  className="flex-1 bg-white/5 border-2 border-white/10 rounded-2xl px-8 py-5 text-lg font-black uppercase tracking-widest focus:outline-none focus:border-nexus-cyan transition-all placeholder:text-white/10"
+                  className="flex-1 bg-card border-4 border-border rounded-2xl px-8 py-5 text-lg font-black uppercase tracking-widest focus:outline-none focus:border-kid-blue transition-all placeholder:text-muted-foreground/30"
                 />
                 <button
                   type="submit"
@@ -446,9 +715,23 @@ export default function DrawItGame() {
         </div>
 
         {/* Main: Canvas - Maximized Space */}
-        <div className="flex-1 bg-white/5 p-6 rounded-[2.5rem] border border-white/10 backdrop-blur-md flex flex-col gap-4 items-center justify-center relative shadow-4xl overflow-hidden min-h-[500px]">
+        <div className="flex-1 bg-muted p-6 rounded-[2.5rem] border-4 border-border flex flex-col gap-4 items-center justify-center relative shadow-xl overflow-hidden min-h-[500px]">
           {/* CENTERED HEADER */}
-          <div className="flex flex-col items-center gap-2 mb-4">
+          <div className="flex items-center justify-center w-full relative mb-4">
+            {/* FAR LEFT TIMER */}
+            {dbRoom?.state?.currentDrawerId && (
+              <div className="absolute left-0 px-6 py-3 bg-card backdrop-blur-xl rounded-[1.5rem] border-4 border-border flex items-center gap-3 shadow-sm pointer-events-none">
+                <span className="text-[10px] font-black text-kid-blue uppercase tracking-widest italic">
+                  TIME
+                </span>
+                <span
+                  className={`text-2xl font-black tabular-nums transition-colors ${timeLeft < 10 ? "text-kid-red" : "text-foreground"}`}
+                >
+                  {timeLeft}
+                </span>
+              </div>
+            )}
+
             {!dbRoom?.state?.currentDrawerId ? (
               <button
                 onClick={handleStartGame}
@@ -461,10 +744,7 @@ export default function DrawItGame() {
               </button>
             ) : (
               <div className="flex flex-col items-center">
-                <span className="text-[12px] font-black text-nexus-cyan uppercase tracking-[0.5em] animate-pulse mb-1">
-                  {isDrawer ? "TRANSMITTING TARGET" : "INTERCEPTING SIGNAL"}
-                </span>
-                <h2 className="text-7xl font-black italic text-white uppercase tracking-tighter drop-shadow-[0_0_20px_rgba(255,255,255,0.2)]">
+                <h2 className="text-7xl font-black italic text-foreground uppercase tracking-tighter drop-shadow-sm">
                   {isDrawer ? currentWord : "??????"}
                 </h2>
               </div>
@@ -485,14 +765,52 @@ export default function DrawItGame() {
             <DrawingCanvas
               isDrawer={isDrawer}
               onDraw={handleDraw}
+              onUndo={(snapshot) =>
+                updateRoomState({
+                  undoTrigger: (undoTrigger || 0) + 1,
+                  canvasSnapshot: snapshot,
+                })
+              }
+              onRedo={(snapshot) =>
+                updateRoomState({
+                  redoTrigger: (redoTrigger || 0) + 1,
+                  canvasSnapshot: snapshot,
+                })
+              }
+              onClear={(snapshot) =>
+                updateRoomState({
+                  clearTrigger: Date.now(),
+                  canvasSnapshot: snapshot,
+                })
+              }
               remotePath={lastPath}
               clearTrigger={clearTrigger}
+              undoTrigger={undoTrigger}
+              redoTrigger={redoTrigger}
+              remoteSnapshot={canvasSnapshot}
             />
           </div>
 
-          <div className="text-white/5 font-black italic text-[15rem] absolute bottom-0 right-0 pointer-events-none select-none translate-x-1/4 translate-y-1/4">
-            DRAW
-          </div>
+          {/* Mobile Guess Input - Below Canvas */}
+          {!isDrawer && (
+            <form
+              onSubmit={handleGuess}
+              className="mt-4 flex lg:hidden gap-3 w-full"
+            >
+              <input
+                value={guessInput}
+                onChange={(e) => setGuessInput(e.target.value)}
+                placeholder="TYPE GUESS..."
+                className="flex-1 bg-card border-4 border-border rounded-2xl px-8 py-5 text-lg font-black uppercase tracking-widest focus:outline-none focus:border-kid-blue transition-all placeholder:text-muted-foreground/30"
+              />
+              <button
+                type="submit"
+                className="px-8 bg-nexus-cyan rounded-2xl text-black font-black text-2xl hover:scale-105 transition-transform"
+              >
+                🚀
+              </button>
+            </form>
+          )}
         </div>
       </div>
 
@@ -502,36 +820,36 @@ export default function DrawItGame() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/95 backdrop-blur-3xl z-50 flex items-center justify-center p-8"
+            className="fixed inset-0 bg-background/95 backdrop-blur-3xl z-50 flex items-center justify-center p-4 sm:p-8"
           >
-            <div className="text-center space-y-16 max-w-5xl w-full">
-              <div className="space-y-6">
-                <h2 className="text-[10rem] font-black italic text-green-500 tracking-tighter leading-none">
+            <div className="text-center space-y-8 sm:space-y-16 max-w-5xl w-full">
+              <div className="space-y-4 sm:space-y-6">
+                <h2 className="text-4xl sm:text-7xl lg:text-[10rem] font-black italic text-green-500 tracking-tighter leading-none">
                   MISSION SUCCESS
                 </h2>
-                <p className="text-3xl font-bold text-gray-500 uppercase tracking-[0.4em]">
+                <p className="text-xs sm:text-3xl font-bold text-gray-500 uppercase tracking-[0.4em]">
                   Neural Reconstruction Verified
                 </p>
               </div>
 
-              <div className="bg-white/5 border border-white/10 rounded-[4rem] p-16 space-y-8 shadow-4xl">
-                <p className="text-gray-400 text-xl font-bold uppercase tracking-widest">
+              <div className="bg-card border-4 border-border rounded-[2.5rem] sm:rounded-[4rem] p-8 sm:p-16 space-y-4 sm:space-y-8 shadow-xl mx-4 sm:mx-0">
+                <p className="text-gray-400 text-sm sm:text-xl font-bold uppercase tracking-widest">
                   Target Concept Was
                 </p>
-                <div className="text-9xl font-black text-nexus-cyan italic uppercase tracking-widest underline decoration-white underline-offset-20">
+                <div className="text-4xl sm:text-7xl lg:text-9xl font-black text-kid-blue italic uppercase tracking-widest underline decoration-foreground underline-offset-8 sm:underline-offset-20 wrap-break-word">
                   {currentWord}
                 </div>
               </div>
 
-              <div className="pt-12">
+              <div className="pt-6 sm:pt-12">
                 <button
                   onClick={() => {
                     setInternalSearching(false);
                     updateRoomStatus("LOBBY");
                   }}
-                  className="px-24 py-8 bg-white text-black font-black italic rounded-3xl text-3xl uppercase tracking-widest hover:scale-110 active:scale-95 transition-transform shadow-5xl"
+                  className="w-full sm:w-auto px-12 sm:px-24 py-5 sm:py-8 bg-white text-black font-black italic rounded-2xl sm:rounded-3xl text-xl sm:text-3xl uppercase tracking-widest hover:scale-110 active:scale-95 transition-transform shadow-5xl"
                 >
-                  Nexus Home
+                  Nexus Hub
                 </button>
               </div>
             </div>
@@ -543,56 +861,56 @@ export default function DrawItGame() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-nexus-dark/98 backdrop-blur-3xl z-50 flex items-center justify-center p-8"
+            className="fixed inset-0 bg-background/98 backdrop-blur-3xl z-50 flex items-center justify-center p-4 sm:p-8"
           >
-            <div className="max-w-5xl w-full text-center space-y-16">
+            <div className="max-w-5xl w-full text-center space-y-8 sm:space-y-16">
               <div className="space-y-4">
-                <span className="text-nexus-cyan font-black uppercase tracking-[0.6em] text-lg animate-pulse">
+                <span className="text-kid-blue font-black uppercase tracking-[0.6em] text-sm sm:text-lg animate-pulse">
                   Signal Sync Complete
                 </span>
-                <h2 className="text-9xl font-black italic text-white uppercase tracking-tighter">
+                <h2 className="text-4xl sm:text-7xl lg:text-9xl font-black italic text-foreground uppercase tracking-tighter">
                   Target Acquired
                 </h2>
               </div>
 
-              <div className="bg-white/5 border border-white/10 rounded-[4rem] p-20 space-y-8 shadow-4xl">
-                <p className="text-gray-400 text-xl font-bold uppercase tracking-widest">
+              <div className="bg-card border-4 border-border rounded-[2.5rem] sm:rounded-[4rem] p-10 sm:p-20 space-y-4 sm:space-y-8 shadow-xl mx-4 sm:mx-0">
+                <p className="text-muted-foreground text-sm sm:text-xl font-bold uppercase tracking-widest">
                   The word was
                 </p>
-                <div className="text-9xl font-black text-nexus-cyan italic uppercase tracking-widest underline decoration-white underline-offset-20">
+                <div className="text-4xl sm:text-7xl lg:text-9xl font-black text-kid-blue italic uppercase tracking-widest underline decoration-foreground underline-offset-8 sm:underline-offset-20 wrap-break-word">
                   {currentWord}
                 </div>
               </div>
 
-              <div className="flex flex-col items-center gap-8">
-                <p className="text-gray-500 font-black uppercase tracking-[0.4em] text-sm">
+              <div className="flex flex-col items-center gap-4 sm:gap-8">
+                <p className="text-gray-500 font-black uppercase tracking-[0.4em] text-[10px] sm:text-sm">
                   Preparing next agent...
                 </p>
-                <div className="px-12 py-6 bg-white/5 border border-white/10 rounded-3xl flex items-center gap-6 shadow-2xl">
-                  <div className="w-16 h-16 bg-nexus-cyan rounded-full flex items-center justify-center text-black text-2xl font-black shadow-[0_0_20px_rgba(34,211,238,0.5)]">
+                <div className="px-8 sm:px-12 py-4 sm:py-6 bg-card border-4 border-border rounded-2xl sm:rounded-3xl flex items-center gap-4 sm:gap-6 shadow-xl">
+                  <div className="w-12 h-12 sm:w-16 sm:h-16 bg-nexus-cyan rounded-full flex items-center justify-center text-black text-xl sm:text-2xl font-black shadow-[0_0_20px_rgba(34,211,238,0.5)]">
                     {dbPlayers.find(
-                      (p) => p.user_id === dbRoom?.state?.currentDrawerId,
+                      (p) => p.user_id === dbRoom?.state?.nextDrawerId, // Use nextDrawerId
                     )?.username?.[0] || "?"}
                   </div>
                   <div className="text-left">
-                    <span className="text-xs font-black text-nexus-cyan uppercase block tracking-widest mb-1">
+                    <span className="text-[8px] sm:text-xs font-black text-nexus-cyan uppercase block tracking-widest mb-1">
                       Next Transmitting Agent
                     </span>
-                    <span className="text-3xl font-black text-white uppercase italic tracking-tighter">
+                    <span className="text-xl sm:text-3xl font-black text-foreground uppercase italic tracking-tighter">
                       {dbPlayers.find(
-                        (p) => p.user_id === dbRoom?.state?.currentDrawerId,
+                        (p) => p.user_id === dbRoom?.state?.nextDrawerId, // Use nextDrawerId
                       )?.username || "Analyzing..."}
                     </span>
                   </div>
                 </div>
               </div>
 
-              <div className="w-96 h-2 bg-white/5 rounded-full mx-auto overflow-hidden shadow-inner">
+              <div className="w-96 h-2 bg-muted rounded-full mx-auto overflow-hidden shadow-inner border border-border">
                 <motion.div
                   initial={{ x: "-100%" }}
                   animate={{ x: "0%" }}
                   transition={{ duration: 5, ease: "linear" }}
-                  className="w-full h-full bg-nexus-cyan shadow-[0_0_20px_rgba(34,211,238,0.6)]"
+                  className="w-full h-full bg-kid-blue shadow-[0_0_20px_rgba(107,203,255,0.6)]"
                 />
               </div>
             </div>

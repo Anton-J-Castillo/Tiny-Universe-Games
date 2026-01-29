@@ -8,9 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function PoolPage() {
-  return (
-    <main className="min-h-screen bg-nexus-dark">
-      <PoolGame />
-    </main>
-  );
+  return <PoolGame />;
 }

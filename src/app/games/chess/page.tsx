@@ -7,9 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function ChessPage() {
-  return (
-    <main className="min-h-screen bg-nexus-dark">
-      <ChessGame />
-    </main>
-  );
+  return <ChessGame />;
 }

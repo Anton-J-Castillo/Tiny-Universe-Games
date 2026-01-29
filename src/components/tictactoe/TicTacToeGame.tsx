@@ -184,16 +184,16 @@ export default function TicTacToeGame() {
 
   if (!mode) {
     return (
-      <div className="flex flex-col items-center gap-12 py-24 bg-nexus-dark min-h-[85vh]">
+      <div className="flex flex-col items-center gap-12 py-24 bg-background min-h-[85vh]">
         <motion.h1
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="text-6xl sm:text-9xl font-black italic tracking-tighter bg-linear-to-b from-white to-white/20 bg-clip-text text-transparent uppercase text-center"
+          className="text-6xl sm:text-9xl font-black italic tracking-tighter text-foreground uppercase text-center"
         >
           TIC TAC TOE
         </motion.h1>
 
-        <div className="w-full max-w-xl space-y-10 bg-white/5 p-12 rounded-[3.5rem] border border-white/10 backdrop-blur-3xl shadow-3xl overflow-hidden relative">
+        <div className="w-full max-w-xl space-y-10 bg-card p-12 rounded-[3.5rem] border-4 border-border shadow-xl overflow-hidden relative">
           <div>
             <label className="block text-xs font-black text-gray-500 mb-6 uppercase tracking-[0.4em] text-center">
               Bot Intelligence Level
@@ -260,8 +260,8 @@ export default function TicTacToeGame() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-8 sm:gap-12 py-8 sm:py-20 px-4 sm:px-6 bg-nexus-dark min-h-screen">
-      <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-white/5 p-4 sm:p-8 rounded-2xl sm:rounded-[3rem] border border-white/10 backdrop-blur-3xl shadow-4xl relative overflow-hidden gap-4 sm:gap-0">
+    <div className="flex flex-col items-center gap-8 sm:gap-12 py-8 sm:py-20 px-4 sm:px-6 bg-background text-foreground min-h-screen">
+      <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-card p-4 sm:p-8 rounded-2xl sm:rounded-[3rem] border-4 border-border shadow-xl relative overflow-hidden gap-4 sm:gap-0">
         <button
           onClick={() => setMode(null)}
           className="text-gray-500 hover:text-white font-black text-[8px] sm:text-[10px] uppercase italic tracking-[0.3em] z-10 transition-colors self-start sm:self-auto"
@@ -325,10 +325,6 @@ export default function TicTacToeGame() {
 
       <div className="flex-1 w-full flex items-center justify-center p-4">
         <div className="relative w-full max-w-[500px] aspect-square flex items-center justify-center">
-          <div className="absolute inset-0 flex items-center justify-center text-[min(45rem,80vw)] font-black text-white/2 select-none pointer-events-none italic tracking-tighter uppercase leading-none z-0">
-            TRINITY
-          </div>
-
           <div className="relative z-10 w-full">
             <TicTacToeBoard
               board={board}

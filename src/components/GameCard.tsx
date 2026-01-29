@@ -37,7 +37,7 @@ export default function GameCard({
         isComingSoon ? "cursor-not-allowed" : ""
       }`}
     >
-      <Card className="relative h-full overflow-hidden border-border/50 bg-card/50 backdrop-blur-sm transition-all duration-300 hover:border-primary/50 hover:bg-card hover:shadow-2xl hover:shadow-primary/20 hover:-translate-y-1 flex flex-col">
+      <Card className="relative h-full overflow-hidden border-4 border-border bg-card transition-all duration-300 hover:scale-[1.02] hover:shadow-[0_8px_0_0_rgba(0,0,0,0.1)] flex flex-col rounded-[2rem]">
         {/* Main Link Overlay */}
         {!isComingSoon && (
           <Link
@@ -50,12 +50,12 @@ export default function GameCard({
 
         {/* Live Indicator */}
         {typeof onlineCount === "number" && (
-          <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-black text-white backdrop-blur-md border border-white/10 pointer-events-none">
-            <span className="relative flex h-1.5 w-1.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75"></span>
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-green-500"></span>
+          <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 rounded-full bg-kid-green px-3 py-1.5 text-[12px] font-black text-white border-2 border-white shadow-lg pointer-events-none">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75"></span>
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-white"></span>
             </span>
-            {onlineCount} ONLINE
+            {onlineCount} PLAYING
           </div>
         )}
 
@@ -63,10 +63,10 @@ export default function GameCard({
         {instructionSlug && (
           <Link
             href={`/instructions/${instructionSlug}`}
-            className="absolute top-4 left-4 z-20 p-2 bg-black/60 backdrop-blur-md border border-white/10 rounded-full hover:bg-nexus-cyan/20 hover:border-nexus-cyan text-nexus-cyan transition-all duration-300 group/btn shadow-[0_0_15px_rgba(0,0,0,0.5)]"
+            className="absolute top-4 left-4 z-20 p-2.5 bg-kid-yellow border-2 border-white rounded-full hover:scale-110 text-kid-blue shadow-lg transition-all duration-300 group/btn"
             title="How to Play"
           >
-            <BookOpen className="w-4 h-4" />
+            <BookOpen className="w-5 h-5 stroke-[3px]" />
           </Link>
         )}
 
@@ -115,7 +115,7 @@ export default function GameCard({
         {/* Content */}
         <div className="flex flex-col flex-1 relative z-10 pointer-events-none">
           <CardHeader>
-            <CardTitle className="text-2xl font-bold bg-linear-to-r from-white to-gray-400 bg-clip-text text-transparent group-hover:from-primary group-hover:to-accent transition-all duration-300">
+            <CardTitle className="text-2xl font-black text-foreground group-hover:text-primary transition-all duration-300">
               {title}
             </CardTitle>
           </CardHeader>
@@ -145,7 +145,7 @@ export default function GameCard({
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeWidth={2}
+                    strokeWidth={3}
                     d="M17 8l4 4m0 0l-4 4m4-4H3"
                   />
                 </svg>

@@ -4,7 +4,7 @@ import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/components/auth/AuthContext";
 import { useSupabaseGame } from "@/lib/multiplayer/useSupabaseGame";
-import DrawingCanvas, { DrawPath } from "../draw-it/DrawingCanvas";
+import DrawingCanvas from "../draw-it/DrawingCanvas";
 import { getPersistentGuestId } from "@/lib/multiplayer/identity";
 
 type GamePhase =
@@ -18,7 +18,7 @@ type GamePhase =
 
 interface ChainStep {
   type: "WORD" | "DRAW" | "GUESS";
-  content: string | DrawPath;
+  content: string;
   author: string;
 }
 
@@ -34,26 +34,105 @@ interface TelephoneRoomState extends Record<string, unknown> {
 }
 
 const WORDS_LIST = [
-  "Apple Pie",
-  "Space Station",
-  "Neon City",
-  "Lava Lamp",
-  "Disco Ball",
-  "Cyber Truck",
-  "Dragon Egg",
-  "Time Machine",
-  "Black Hole",
-  "Ghost Ship",
-  "Magic Wand",
-  "Crystal Ball",
-  "Robot Chef",
-  "Flying Pig",
-  "Ocean Breeze",
-  "Golden Gate",
-  "Treasure Map",
-  "Solar Panel",
-  "Virtual Reality",
-  "Hover Board",
+  "HELICOPTER",
+  "ELEPHANT",
+  "PENGUIN",
+  "TELESCOPE",
+  "RAINBOW",
+  "SKELETON",
+  "PUMPKIN",
+  "GIRAFFE",
+  "PYRAMID",
+  "BICYCLE",
+  "VOLCANO",
+  "TRUMPET",
+  "JAA",
+  "COMPASS",
+  "TOASTER",
+  "ROOSTER",
+  "HAMMOCK",
+  "WHISTLE",
+  "DOLPHIN",
+  "FEATHER",
+  "BALLOON",
+  "LANTERN",
+  "TRACTOR",
+  "PARROT",
+  "ANCHOR",
+  "ROCKET",
+  "TURTLE",
+  "CACTUS",
+  "CANDLE",
+  "GUITAR",
+  "BANANA",
+  "SPIDER",
+  "BRIDGE",
+  "CAMERA",
+  "FLOWER",
+  "ISLAND",
+  "LADDER",
+  "PENCIL",
+  "TOMATO",
+  "WINDOW",
+  "BASKET",
+  "CHEESE",
+  "HAMMER",
+  "NEEDLE",
+  "PILLOW",
+  "SNAKE",
+  "SPOON",
+  "SWORD",
+  "TIGER",
+  "WATCH",
+  "ZEBRA",
+  "APPLE",
+  "BREAD",
+  "CHAIR",
+  "CLOCK",
+  "CLOUD",
+  "COOKIE",
+  "DRUM",
+  "EARTH",
+  "FENCE",
+  "FORK",
+  "GHOST",
+  "GLOVE",
+  "GRAPE",
+  "GRASS",
+  "HEART",
+  "HOUSE",
+  "KITE",
+  "LEMON",
+  "LIGHT",
+  "MOON",
+  "MOUSE",
+  "OCEAN",
+  "ONION",
+  "PANTS",
+  "PHONE",
+  "PIANO",
+  "PLANE",
+  "PLANT",
+  "RADIO",
+  "RIVER",
+  "ROBOT",
+  "SHIRT",
+  "SHOE",
+  "SNAIL",
+  "SOCK",
+  "STAR",
+  "SUN",
+  "TABLE",
+  "TOOTH",
+  "TRAIN",
+  "TREE",
+  "TRUCK",
+  "WATER",
+  "WHALE",
+  "WHEEL",
+  "WINGS",
+  "WORLD",
+  "WORM",
 ];
 
 function getRandomWords(count: number): string[] {
@@ -87,7 +166,8 @@ export default function TelephoneGame() {
   >("telephone", userId, username);
 
   const [inputVal, setInputVal] = useState("");
-  const [lastSavedPath, setLastSavedPath] = useState<DrawPath | null>(null);
+  const [lastSavedPath, setLastSavedPath] = useState<string | null>(null);
+  const [presentationIdx, setPresentationIdx] = useState(0);
 
   // Derived
   const phase = useMemo<GamePhase>(() => {
@@ -223,8 +303,8 @@ export default function TelephoneGame() {
 
   if (phase === "HUB") {
     return (
-      <div className="flex flex-col items-center gap-12 py-24 bg-nexus-dark min-h-[80vh]">
-        <h1 className="text-7xl sm:text-9xl font-black italic tracking-tighter bg-linear-to-r from-orange-400 to-red-600 bg-clip-text text-transparent uppercase text-center leading-none">
+      <div className="flex flex-col items-center gap-12 py-24 bg-background min-h-[80vh]">
+        <h1 className="text-7xl sm:text-9xl font-black italic tracking-tighter text-foreground uppercase text-center leading-none">
           TELEPHONE
         </h1>
 
@@ -237,7 +317,7 @@ export default function TelephoneGame() {
                 .toUpperCase();
               joinOrCreateRoom(code);
             }}
-            className="flex-1 group relative p-10 bg-white/5 border border-white/10 rounded-[3rem] hover:bg-white/10 hover:border-orange-500/50 transition-all text-left overflow-hidden shadow-2xl"
+            className="flex-1 group relative p-10 bg-card border-4 border-kid-orange rounded-[3rem] hover:scale-[1.02] transition-all text-left overflow-hidden shadow-xl"
           >
             <div className="absolute inset-0 bg-linear-to-br from-orange-500/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <div className="relative z-10">
@@ -250,7 +330,7 @@ export default function TelephoneGame() {
             </div>
           </button>
 
-          <div className="flex-1 group relative p-10 bg-white/5 border border-white/10 rounded-[3rem] hover:bg-white/10 transition-all text-left shadow-2xl">
+          <div className="flex-1 group relative p-10 bg-card border-4 border-kid-green rounded-[3rem] hover:scale-[1.02] transition-all text-left shadow-xl">
             <div className="text-4xl font-black italic text-green-500 mb-8 text-center uppercase tracking-tighter">
               Join Party
             </div>
@@ -288,7 +368,7 @@ export default function TelephoneGame() {
 
           <button
             onClick={() => findOrCreateMatch()}
-            className="flex-1 group relative p-10 bg-nexus-blue/10 border border-nexus-blue/20 rounded-[3rem] hover:bg-nexus-blue/20 hover:border-nexus-blue/50 transition-all text-left overflow-hidden shadow-2xl"
+            className="flex-1 group relative p-10 bg-card border-4 border-kid-blue rounded-[3rem] hover:scale-[1.02] transition-all text-left overflow-hidden shadow-xl"
           >
             <div className="text-4xl font-black italic text-nexus-blue mb-2 text-center uppercase tracking-tighter">
               Quick Play
@@ -304,12 +384,12 @@ export default function TelephoneGame() {
 
   if (phase === "LOBBY") {
     return (
-      <div className="flex flex-col items-center gap-12 py-24 px-8 max-w-6xl mx-auto">
+      <div className="flex flex-col items-center gap-12 py-24 px-8 max-w-6xl mx-auto bg-background text-foreground min-h-screen">
         <div className="text-center space-y-4">
           <span className="text-orange-500 font-black uppercase tracking-[0.5em] text-sm animate-pulse">
             Establishing Sequencer
           </span>
-          <h2 className="text-7xl font-black italic uppercase text-white tracking-tighter">
+          <h2 className="text-7xl font-black italic uppercase text-foreground tracking-tighter">
             The Waiting Room
           </h2>
         </div>
@@ -318,13 +398,13 @@ export default function TelephoneGame() {
           {dbPlayers.map((p) => (
             <div
               key={p.user_id}
-              className="p-8 bg-white/5 border border-white/10 rounded-[2.5rem] flex flex-col items-center gap-5 shadow-2xl relative overflow-hidden group"
+              className="p-8 bg-card border-4 border-border rounded-[2.5rem] flex flex-col items-center gap-5 shadow-xl relative overflow-hidden group"
             >
               <div className="absolute inset-0 bg-linear-to-t from-orange-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
               <div className="w-20 h-20 bg-orange-500 rounded-full flex items-center justify-center text-3xl font-black shadow-[0_0_30px_rgba(249,115,22,0.3)] relative z-10">
                 {p.username[0]}
               </div>
-              <span className="font-bold text-lg uppercase tracking-widest text-white relative z-10">
+              <span className="font-bold text-lg uppercase tracking-widest text-foreground relative z-10">
                 {p.username}
               </span>
               {p.user_id === userId && (
@@ -357,14 +437,14 @@ export default function TelephoneGame() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-6 py-4 px-8 max-w-full mx-auto w-full min-h-screen bg-nexus-dark">
+    <div className="flex flex-col items-center gap-6 py-4 px-8 max-w-full mx-auto w-full min-h-screen bg-background text-foreground">
       {/* HUD Bar - ULTRA WIDE READY */}
-      <div className="w-full flex justify-between items-center bg-white/5 p-6 rounded-[2rem] border border-white/10 backdrop-blur-3xl shadow-4xl sticky top-4 z-40">
+      <div className="w-full flex justify-between items-center bg-card p-6 rounded-[2rem] border-4 border-border shadow-xl sticky top-4 z-40">
         <div className="flex flex-col">
           <span className="text-[12px] font-black text-orange-500 uppercase tracking-[0.5em] mb-1">
             Transmission Phase
           </span>
-          <h2 className="text-5xl font-black italic text-white uppercase tracking-tighter">
+          <h2 className="text-5xl font-black italic text-foreground uppercase tracking-tighter">
             {phase}
           </h2>
         </div>
@@ -385,7 +465,7 @@ export default function TelephoneGame() {
             <div className="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em] mb-1">
               Sequence
             </div>
-            <div className="text-4xl font-black italic text-white leading-none">
+            <div className="text-4xl font-black italic text-foreground leading-none">
               {currentRound + 1}
               <span className="text-lg opacity-20 ml-2">
                 / {dbRoom?.state?.maxRounds}
@@ -482,9 +562,9 @@ export default function TelephoneGame() {
                     <button
                       key={word}
                       onClick={() => setPlayerMetadata({ word, ready: true })}
-                      className="group relative p-16 bg-white/5 border-2 border-white/10 rounded-[3rem] hover:bg-nexus-cyan hover:border-nexus-cyan transition-all overflow-hidden shadow-2xl"
+                      className="group relative p-16 bg-muted border-2 border-border rounded-[3rem] hover:bg-nexus-cyan hover:border-nexus-cyan transition-all overflow-hidden shadow-2xl"
                     >
-                      <span className="relative z-10 text-4xl font-black italic text-white uppercase group-hover:text-black tracking-tighter transition-colors">
+                      <span className="relative z-10 text-4xl font-black italic text-foreground uppercase group-hover:text-black tracking-tighter transition-colors">
                         {word}
                       </span>
                       <div className="absolute inset-0 bg-linear-to-br from-white/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -516,7 +596,7 @@ export default function TelephoneGame() {
                   <span className="text-nexus-cyan font-black uppercase tracking-[0.5em] text-sm mb-4 block">
                     Initialization Phase
                   </span>
-                  <h3 className="text-6xl font-black italic text-white uppercase tracking-tighter">
+                  <h3 className="text-6xl font-black italic text-foreground uppercase tracking-tighter">
                     Confirm Target Concept
                   </h3>
                 </div>
@@ -531,7 +611,7 @@ export default function TelephoneGame() {
                     }
                     onChange={(e) => setInputVal(e.target.value)}
                     placeholder="ENTER STARTING WORD..."
-                    className="w-full bg-white/5 border-4 border-white/10 p-16 rounded-[4rem] text-7xl font-black uppercase text-center focus:outline-none focus:border-nexus-cyan transition-all shadow-5xl tracking-widest placeholder:text-white/5"
+                    className="w-full bg-muted border-4 border-border p-16 rounded-[4rem] text-7xl font-black uppercase text-center focus:outline-none focus:border-nexus-cyan transition-all shadow-5xl tracking-widest placeholder:text-muted-foreground/30 text-foreground"
                   />
                   <div className="absolute inset-x-0 -bottom-8 flex justify-center">
                     <span className="px-6 py-2 bg-nexus-cyan text-black font-black text-[10px] uppercase tracking-widest rounded-full">
@@ -550,17 +630,17 @@ export default function TelephoneGame() {
                     <span className="text-[12px] font-black text-nexus-cyan uppercase tracking-[0.6em] block text-center mb-3">
                       Incoming Description
                     </span>
-                    <h3 className="text-7xl font-black italic text-white uppercase text-center tracking-tighter drop-shadow-[0_0_20px_rgba(255,255,255,0.2)]">
+                    <h3 className="text-7xl font-black italic text-foreground uppercase text-center tracking-tighter drop-shadow-xl">
                       &quot;{prevStep?.content as string}&quot;
                     </h3>
-                  </div>
-                  <div className="absolute top-0 right-0 p-4 opacity-10">
-                    <div className="text-9xl font-black">DRAW</div>
                   </div>
                 </div>
 
                 <div className="w-full max-w-[1500px] flex-1">
-                  <DrawingCanvas isDrawer={true} onDraw={setLastSavedPath} />
+                  <DrawingCanvas
+                    isDrawer={true}
+                    onSnapshot={setLastSavedPath}
+                  />
                 </div>
               </div>
             )}
@@ -570,9 +650,11 @@ export default function TelephoneGame() {
               <div className="w-full flex-1 flex flex-col lg:flex-row items-center gap-12 max-w-[1800px] px-8 py-2">
                 <div className="w-full lg:flex-1 h-full min-h-[400px] order-2 lg:order-1">
                   <div className="w-full h-full rounded-[2.5rem] overflow-hidden border-8 border-white/10 shadow-5xl bg-white relative">
-                    <DrawingCanvas
-                      isDrawer={false}
-                      remotePath={prevStep?.content as DrawPath}
+                    {/* Display the SNAPSHOT image instead of replaying vectors */}
+                    <img
+                      src={prevStep?.content as string}
+                      alt="Drawing to guess"
+                      className="w-full h-full object-contain bg-white"
                     />
                     <div className="absolute inset-0 bg-nexus-dark/5 pointer-events-none" />
                   </div>
@@ -583,7 +665,7 @@ export default function TelephoneGame() {
                     <span className="text-orange-500 font-black uppercase tracking-[0.6em] text-sm">
                       Intercepted Visual
                     </span>
-                    <h3 className="text-7xl font-black italic text-white uppercase tracking-tighter leading-none">
+                    <h3 className="text-7xl font-black italic text-foreground uppercase tracking-tighter leading-none">
                       DECRYPT IMAGE
                     </h3>
                     <p className="text-gray-500 font-bold uppercase tracking-[0.3em]">
@@ -596,7 +678,7 @@ export default function TelephoneGame() {
                       value={inputVal}
                       onChange={(e) => setInputVal(e.target.value)}
                       placeholder="TYPE CONCEPT..."
-                      className="w-full bg-white/5 border-4 border-white/10 p-12 rounded-[3.5rem] text-4xl font-black uppercase text-center focus:outline-none focus:border-orange-500 shadow-4xl tracking-widest placeholder:text-white/5"
+                      className="w-full bg-muted border-4 border-border p-12 rounded-[3.5rem] text-4xl font-black uppercase text-center focus:outline-none focus:border-orange-500 shadow-4xl tracking-widest placeholder:text-muted-foreground/30 text-foreground"
                     />
                   </div>
                 </div>
@@ -619,6 +701,138 @@ export default function TelephoneGame() {
                   </span>
                   <div className="absolute inset-0 bg-orange-500/5 opacity-0 group-hover:opacity-100 transition-opacity" />
                 </button>
+              </div>
+            )}
+            {phase === "RESULT" && (
+              <div className="w-full max-w-6xl space-y-12 py-12">
+                <div className="text-center space-y-4">
+                  <h2 className="text-6xl font-black italic text-foreground uppercase tracking-tighter">
+                    MISSION DEBRIEF
+                  </h2>
+                  <p className="text-muted-foreground font-bold uppercase tracking-[0.3em]">
+                    Reviewing Communication integrity
+                  </p>
+                </div>
+
+                {/* PRESENTATION CAROUSEL */}
+                {dbRoom?.state?.chains &&
+                  Object.keys(dbRoom.state.chains).length > 0 && (
+                    <div className="bg-card border-4 border-border rounded-[3rem] p-12 shadow-xl relative min-h-[600px] flex flex-col items-center">
+                      {/* NAVIGATION */}
+                      <div className="absolute top-8 right-8 flex gap-4">
+                        <button
+                          onClick={() =>
+                            setPresentationIdx((prev) => Math.max(0, prev - 1))
+                          }
+                          disabled={presentationIdx === 0}
+                          className="p-4 bg-muted hover:bg-black/10 rounded-xl disabled:opacity-20 transition-all font-black"
+                        >
+                          ◀ PREV LOG
+                        </button>
+                        <button
+                          onClick={() =>
+                            setPresentationIdx((prev) =>
+                              Math.min(
+                                Object.keys(dbRoom.state.chains).length - 1,
+                                prev + 1,
+                              ),
+                            )
+                          }
+                          disabled={
+                            presentationIdx ===
+                            Object.keys(dbRoom.state.chains).length - 1
+                          }
+                          className="p-4 bg-nexus-cyan hover:bg-cyan-400 text-black rounded-xl disabled:opacity-20 transition-all font-black"
+                        >
+                          NEXT LOG ▶
+                        </button>
+                      </div>
+
+                      {/* CONTENT */}
+                      <div className="w-full flex flex-col items-center gap-8 mt-12">
+                        <div className="text-center">
+                          <span className="text-[10px] font-black text-orange-500 uppercase tracking-[0.5em]">
+                            Originating Agent
+                          </span>
+                          <h3 className="text-4xl font-black text-foreground uppercase tracking-widest mt-2">
+                            {
+                              Object.values(dbRoom.state.chains)[
+                                presentationIdx
+                              ]?.owner
+                            }
+                          </h3>
+                        </div>
+
+                        <div className="flex gap-4 overflow-x-auto w-full p-4 snap-x">
+                          {/* ORIGINAL WORD */}
+                          <div className="snap-center shrink-0 w-[300px] h-[400px] bg-muted/50 border-2 border-border rounded-[2rem] flex flex-col items-center justify-center p-8 relative">
+                            <span className="absolute top-4 left-6 text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                              Start
+                            </span>
+                            <span className="text-3xl font-black text-center text-foreground italic uppercase">
+                              {dbPlayers.find(
+                                (p) =>
+                                  p.username ===
+                                  Object.values(dbRoom.state.chains)[
+                                    presentationIdx
+                                  ]?.owner,
+                              )?.metadata?.word || "Unknown"}
+                            </span>
+                          </div>
+
+                          {/* CHAIN STEPS */}
+                          {Object.values(dbRoom.state.chains)[
+                            presentationIdx
+                          ]?.steps.map((step, i) => (
+                            <div
+                              key={i}
+                              className="snap-center shrink-0 w-[400px] h-[400px] bg-white border-4 border-border rounded-[2rem] overflow-hidden flex flex-col items-center justify-center relative shadow-sm"
+                            >
+                              <div className="absolute top-0 inset-x-0 p-4 flex justify-between bg-black/5 backdrop-blur-sm z-10">
+                                <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">
+                                  Step {i + 1}
+                                </span>
+                                <span className="text-[10px] font-black text-nxus-cyan uppercase tracking-widest">
+                                  {step.author}
+                                </span>
+                              </div>
+
+                              {step.type === "DRAW" ? (
+                                <img
+                                  src={step.content as string}
+                                  alt="Drawing"
+                                  className="w-full h-full object-contain"
+                                />
+                              ) : (
+                                <div className="p-8 text-center">
+                                  <span className="text-3xl font-black text-black italic uppercase tracking-tight">
+                                    &quot;{step.content}&quot;
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                <div className="flex justify-center pt-8">
+                  <button
+                    onClick={() => {
+                      updateRoomStatus("LOBBY");
+                      setPlayerMetadata({
+                        ready: false,
+                        word: undefined,
+                        cards: undefined,
+                        rerolled: false,
+                      });
+                    }}
+                    className="px-16 py-6 bg-white border-2 border-border rounded-3xl text-black font-black uppercase tracking-[0.2em] hover:scale-105 transition-all shadow-xl"
+                  >
+                    Return to HQ
+                  </button>
+                </div>
               </div>
             )}
           </motion.div>

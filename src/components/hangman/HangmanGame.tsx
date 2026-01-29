@@ -211,11 +211,11 @@ export default function HangmanGame() {
 
   if (!mode) {
     return (
-      <div className="flex flex-col items-center gap-6 sm:gap-12 py-8 sm:py-20 bg-nexus-dark min-h-[80vh] px-4">
+      <div className="flex flex-col items-center gap-6 sm:gap-12 py-8 sm:py-20 bg-background min-h-[80vh] px-4">
         <motion.h1
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="text-6xl sm:text-8xl font-black italic tracking-tighter bg-linear-to-b from-white to-white/20 bg-clip-text text-transparent text-center"
+          className="text-6xl sm:text-8xl font-black italic tracking-tighter text-foreground text-center"
         >
           HANGMAN
         </motion.h1>
@@ -223,7 +223,7 @@ export default function HangmanGame() {
         <div className="flex flex-col sm:flex-row gap-6 sm:gap-8 w-full max-w-4xl">
           <button
             onClick={startSoloMission}
-            className="group relative flex-1 px-8 sm:px-16 py-8 sm:py-10 bg-white/5 border border-white/10 rounded-2xl sm:rounded-[2.5rem] hover:bg-white/10 transition-all text-center overflow-hidden"
+            className="group relative flex-1 px-8 sm:px-16 py-8 sm:py-10 bg-card border-4 border-kid-blue rounded-2xl sm:rounded-[2.5rem] hover:scale-[1.02] transition-all text-center overflow-hidden shadow-xl"
           >
             <div className="absolute inset-0 bg-linear-to-tr from-nexus-cyan/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <div className="text-2xl sm:text-4xl font-black italic text-nexus-cyan relative z-10">
@@ -240,7 +240,7 @@ export default function HangmanGame() {
               setInternalSearching(true);
               findOrCreateMatch().then(() => setInternalSearching(false));
             }}
-            className="group relative flex-1 px-8 sm:px-16 py-8 sm:py-10 bg-white/5 border border-white/10 rounded-2xl sm:rounded-[2.5rem] hover:bg-white/10 transition-all text-center overflow-hidden"
+            className="group relative flex-1 px-8 sm:px-16 py-8 sm:py-10 bg-card border-4 border-kid-purple rounded-2xl sm:rounded-[2.5rem] hover:scale-[1.02] transition-all text-center overflow-hidden shadow-xl"
           >
             <div className="absolute inset-0 bg-linear-to-tr from-nexus-violet/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <div className="text-2xl sm:text-4xl font-black italic text-nexus-violet relative z-10">
@@ -306,8 +306,8 @@ export default function HangmanGame() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-8 sm:gap-12 py-8 sm:py-12 px-4 sm:px-6 max-w-7xl mx-auto w-full">
-      <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-white/5 p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-white/10 backdrop-blur-2xl gap-4 sm:gap-0">
+    <div className="flex flex-col items-center gap-8 sm:gap-12 py-8 sm:py-12 px-4 sm:px-6 max-w-7xl mx-auto w-full bg-background text-foreground">
+      <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl border-4 border-border shadow-xl gap-4 sm:gap-0">
         <button
           onClick={() => setMode(null)}
           className="text-gray-500 hover:text-white font-black uppercase tracking-tighter text-xs sm:text-sm order-2 sm:order-0"
@@ -365,7 +365,7 @@ export default function HangmanGame() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 w-full items-center">
-        <div className="flex justify-center p-12 bg-white/5 rounded-[3rem] border border-white/10 shadow-2xl relative overflow-hidden h-[500px]">
+        <div className="flex justify-center p-12 bg-card rounded-[3rem] border-4 border-border shadow-xl relative overflow-hidden h-[500px]">
           <div className="absolute inset-0 bg-linear-to-b from-white/5 to-transparent pointer-events-none" />
           <HangmanDrawing numberOfGuesses={incorrectLetters.length} />
         </div>
@@ -414,7 +414,7 @@ export default function HangmanGame() {
               )}
             </div>
           </div>
-          <div className="w-full max-w-xl bg-white/5 p-8 rounded-3xl border border-white/10 backdrop-blur-md">
+          <div className="w-full max-w-xl bg-card p-8 rounded-3xl border-4 border-border shadow-xl min-h-[300px]">
             <Keyboard
               activeLetters={guessedLetters.filter((l) =>
                 currentWord.toLowerCase().includes(l.toLowerCase()),
@@ -450,40 +450,47 @@ export default function HangmanGame() {
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="fixed inset-0 bg-black/90 backdrop-blur-md z-50 flex flex-col items-center justify-center p-6"
+            className="fixed inset-0 bg-black/95 backdrop-blur-xl z-50 flex flex-col items-center justify-center p-4 sm:p-8"
           >
             <motion.div
               initial={{ scale: 0.9, y: 20 }}
               animate={{ scale: 1, y: 0 }}
-              className="text-center space-y-8"
+              className="text-center space-y-6 sm:space-y-12 w-full max-w-4xl"
             >
-              <h2
-                className={`text-9xl font-black italic uppercase tracking-tighter ${isWinner ? "text-green-500" : "text-red-500"}`}
-              >
-                {isWinner ? "MISSION SUCCESS" : "TERMINATED"}
-              </h2>
-              <p className="text-2xl font-bold text-gray-400 uppercase tracking-widest">
-                The word was:{" "}
-                <span className="text-white underline decoration-nexus-cyan underline-offset-8">
+              <div className="space-y-4">
+                <h2
+                  className={`text-4xl sm:text-7xl md:text-9xl font-black italic uppercase tracking-tighter leading-none ${isWinner ? "text-green-500" : "text-red-500"}`}
+                >
+                  {isWinner ? "MISSION SUCCESS" : "TERMINATED"}
+                </h2>
+                <p className="text-[10px] sm:text-xs font-black text-white/30 uppercase tracking-[0.5em]">
+                  Neural Reconstruction {isWinner ? "Verified" : "Failed"}
+                </p>
+              </div>
+
+              <div className="bg-white/5 border border-white/10 rounded-[3rem] p-8 sm:p-16 space-y-4 sm:space-y-8 shadow-4xl mx-4 sm:mx-0">
+                <p className="text-gray-400 text-sm sm:text-xl font-bold uppercase tracking-widest leading-relaxed">
+                  The target word was
+                </p>
+                <div className="text-4xl sm:text-7xl lg:text-9xl font-black text-nexus-cyan italic uppercase tracking-widest underline decoration-white underline-offset-8 sm:underline-offset-20 wrap-break-word">
                   {currentWord}
-                </span>
-              </p>
-              <div className="flex gap-6 justify-center">
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-4 sm:gap-8 justify-center items-center px-4">
                 {isSolo ? (
                   <button
                     onClick={resetSolo}
-                    className="px-12 py-5 bg-white text-black font-black italic rounded-2xl hover:scale-105 transition-transform uppercase tracking-widest text-xl"
+                    className="w-full sm:w-auto px-12 py-5 bg-white text-black font-black italic rounded-2xl hover:scale-110 active:scale-95 transition-all uppercase tracking-widest text-lg sm:text-xl shadow-5xl"
                   >
                     Re-Deploy
                   </button>
                 ) : (
                   <button
                     onClick={() => {
+                      // ... existing logic preserved ...
                       const newMakerId = dbRoom?.state?.guesserId || "";
                       const newGuesserId = dbRoom?.state?.makerId || "";
                       const currentScores = dbRoom?.state?.scores || {};
-
-                      // Increment score if there was a winner
                       const newScores = { ...currentScores };
                       if (isWinner && dbRoom?.state?.guesserId) {
                         newScores[dbRoom.state.guesserId] =
@@ -492,7 +499,6 @@ export default function HangmanGame() {
                         newScores[dbRoom.state.makerId] =
                           (newScores[dbRoom.state.makerId] || 0) + 1;
                       }
-
                       updateRoomState({
                         makerId: newMakerId,
                         guesserId: newGuesserId,
@@ -503,16 +509,16 @@ export default function HangmanGame() {
                       });
                       updateRoomStatus("PLAYING");
                     }}
-                    className="px-12 py-5 bg-nexus-violet text-white font-black italic rounded-2xl hover:scale-105 transition-transform uppercase tracking-widest text-xl shadow-lg shadow-nexus-violet/30"
+                    className="w-full sm:w-auto px-12 py-5 bg-nexus-purple text-white font-black italic rounded-2xl hover:scale-110 active:scale-95 transition-all uppercase tracking-widest text-lg sm:text-xl shadow-5xl"
                   >
-                    Next Round (Swap Roles)
+                    Next Round
                   </button>
                 )}
                 <button
                   onClick={() => setMode(null)}
-                  className="px-12 py-5 bg-white/5 border border-white/10 text-white font-black italic rounded-2xl hover:bg-white/10 transition-all uppercase tracking-widest text-xl"
+                  className="w-full sm:w-auto px-12 py-5 bg-white/5 border border-white/10 text-white font-black italic rounded-2xl hover:bg-white/10 transition-all uppercase tracking-widest text-lg sm:text-xl"
                 >
-                  Return to Hub
+                  Nexus Hub
                 </button>
               </div>
             </motion.div>

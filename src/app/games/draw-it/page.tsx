@@ -8,9 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function DrawItPage() {
-  return (
-    <div className="min-h-screen bg-linear-to-b from-nexus-dark to-[#0a0a0a]">
-      <DrawItGame />
-    </div>
-  );
+  return <DrawItGame />;
 }
