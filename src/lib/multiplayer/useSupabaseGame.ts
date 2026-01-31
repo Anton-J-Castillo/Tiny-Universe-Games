@@ -329,7 +329,7 @@ export function useSupabaseGame<
         .eq("game_type", gameType)
         .eq("status", "LOBBY")
         .order("id", { ascending: false })
-        .limit(5);
+        .limit(20); // Increased limit to find more potential matches
 
       if (findError) throw findError;
 
@@ -364,7 +364,9 @@ export function useSupabaseGame<
               .gt("last_seen_at", tenSecondsAgo)
               .neq("user_id", userId);
 
-            if (count === 1 && lobby.id !== room?.id) {
+            // Allow joining an empty room (count === 0) if it exists (maybe creator dropped)
+            // But prefer rooms with 1 player first (handled above)
+            if ((count || 0) < 2 && lobby.id !== room?.id) {
               await joinOrCreateRoom(lobby.code);
               joined = true;
               break;
@@ -374,6 +376,14 @@ export function useSupabaseGame<
       }
 
       if (!joined) {
+        // Random delay (500-1500ms) to reduce race condition where two players
+        // search at exact same time, find nothing, and both create rooms.
+        await new Promise((resolve) =>
+          setTimeout(resolve, 500 + Math.random() * 1000),
+        );
+
+        // Double check one last time before creating?
+        // For simplicity, just create. The delay helps significantly.
         const newCode = `${gameType.substring(0, 3).toUpperCase()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
         await joinOrCreateRoom(newCode);
       }

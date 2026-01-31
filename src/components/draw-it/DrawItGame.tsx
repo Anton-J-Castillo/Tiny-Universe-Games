@@ -739,49 +739,59 @@ export default function DrawItGame() {
         {/* Main: Canvas - Maximized Space */}
         <div className="flex-1 bg-muted p-6 rounded-[2.5rem] border-4 border-border flex flex-col gap-4 items-center justify-center relative shadow-xl overflow-hidden min-h-[500px]">
           {/* CENTERED HEADER */}
-          <div className="flex items-center justify-center w-full relative mb-4">
-            {/* FAR LEFT TIMER */}
-            {dbRoom?.state?.currentDrawerId && (
-              <div className="absolute left-0 px-6 py-3 bg-card backdrop-blur-xl rounded-[1.5rem] border-4 border-border flex items-center gap-3 shadow-sm pointer-events-none">
-                <span className="text-[10px] font-black text-kid-blue uppercase tracking-widest italic">
-                  TIME
-                </span>
-                <span
-                  className={`text-2xl font-black tabular-nums transition-colors ${timeLeft < 10 ? "text-kid-red" : "text-foreground"}`}
+          <div className="flex flex-col w-full relative mb-4">
+            {/* Top Row: Timer & End Session (Mobile) / Absolute Sides (Desktop) */}
+            <div className="flex justify-between items-center w-full mb-4 lg:mb-0 lg:static min-h-[40px] lg:min-h-0 pointer-events-none lg:pointer-events-auto">
+              {/* TIMER (Left) */}
+              <div className="pointer-events-auto">
+                {dbRoom?.state?.currentDrawerId && (
+                  <div className="lg:absolute lg:left-0 px-6 py-3 bg-card backdrop-blur-xl rounded-[1.5rem] border-4 border-border flex items-center gap-3 shadow-sm z-20">
+                    <span className="text-[10px] font-black text-kid-blue uppercase tracking-widest italic">
+                      TIME
+                    </span>
+                    <span
+                      className={`text-2xl font-black tabular-nums transition-colors ${timeLeft < 10 ? "text-kid-red" : "text-foreground"}`}
+                    >
+                      {timeLeft}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* END BUTTON (Right) */}
+              <div className="pointer-events-auto">
+                {dbRoom?.host_id === userId && (
+                  <button
+                    onClick={() => updateRoomStatus("FINISHED")}
+                    className="lg:absolute lg:right-0 text-red-500/40 hover:text-red-500 font-black text-[12px] uppercase tracking-[0.3em] border-2 border-red-500/10 hover:border-red-500/40 px-6 py-3 rounded-full transition-all z-20 bg-nexus-dark/50 backdrop-blur-sm"
+                  >
+                    End Session
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Bottom Row: Game State / Word (Center) */}
+            <div className="flex justify-center w-full">
+              {!dbRoom?.state?.currentDrawerId ? (
+                <button
+                  onClick={handleStartGame}
+                  disabled={dbPlayers.length < 2}
+                  className="px-12 py-5 bg-nexus-blue text-white font-black italic rounded-[2rem] text-xl uppercase tracking-[0.3em] shadow-3xl hover:scale-105 active:scale-95 transition-all disabled:opacity-30 disabled:hover:scale-100"
                 >
-                  {timeLeft}
-                </span>
-              </div>
-            )}
-
-            {!dbRoom?.state?.currentDrawerId ? (
-              <button
-                onClick={handleStartGame}
-                disabled={dbPlayers.length < 2}
-                className="px-12 py-5 bg-nexus-blue text-white font-black italic rounded-[2rem] text-xl uppercase tracking-[0.3em] shadow-3xl hover:scale-105 active:scale-95 transition-all disabled:opacity-30 disabled:hover:scale-100"
-              >
-                {dbPlayers.length < 2
-                  ? "Waiting for Entrants"
-                  : "Initialize Logic"}
-              </button>
-            ) : (
-              <div className="flex flex-col items-center">
-                <h2 className="text-7xl font-black italic text-foreground uppercase tracking-tighter drop-shadow-sm">
-                  {isDrawer ? currentWord : "??????"}
-                </h2>
-              </div>
-            )}
+                  {dbPlayers.length < 2
+                    ? "Waiting for Entrants"
+                    : "Initialize Logic"}
+                </button>
+              ) : (
+                <div className="flex flex-col items-center">
+                  <h2 className="text-4xl sm:text-7xl font-black italic text-foreground uppercase tracking-tighter drop-shadow-sm text-center">
+                    {isDrawer ? currentWord : "??????"}
+                  </h2>
+                </div>
+              )}
+            </div>
           </div>
-
-          {/* CORNER END SESSION BUTTON */}
-          {dbRoom?.host_id === userId && (
-            <button
-              onClick={() => updateRoomStatus("FINISHED")}
-              className="absolute top-10 right-10 text-red-500/40 hover:text-red-500 font-black text-[12px] uppercase tracking-[0.3em] border-2 border-red-500/10 hover:border-red-500/40 px-6 py-3 rounded-full transition-all z-20 bg-nexus-dark/50 backdrop-blur-sm"
-            >
-              End Session
-            </button>
-          )}
 
           <div className="w-full max-w-[1400px] h-full flex-1">
             <DrawingCanvas
