@@ -25,6 +25,8 @@ interface MathArenaRoomState extends Record<string, unknown> {
   hostCharacter?: Character;
   guestCharacter?: Character;
   grade?: GradeLevel;
+  rematch_requested_by?: string | null;
+  rematch_accepted_by?: string | null;
 }
 
 import { getPersistentGuestId } from "@/lib/multiplayer/identity";
@@ -51,8 +53,13 @@ export default function MathArenaGame() {
     room: dbRoom,
     onlineCount,
     findOrCreateMatch,
+    updateRoom,
     updateRoomState,
+    updateRoomStatus,
     leaveRoom,
+    requestRematch,
+    acceptRematch,
+    declineRematch,
   } = useSupabaseGame<MathArenaRoomState, Record<string, unknown>>(
     "matharena",
     userId,
@@ -65,16 +72,6 @@ export default function MathArenaGame() {
   React.useEffect(() => {
     if (isOnline && dbRoom && phase === "DIFFICULTY") {
       setPhase("CHARACTER");
-    }
-  }, [isOnline, dbRoom, phase]);
-
-  // SYNC PLAYING STATE: Transition to PLAYING when both players are ready
-  React.useEffect(() => {
-    if (isOnline && dbRoom && phase === "CHARACTER") {
-      const bothReady = dbRoom?.state?.hostReady && dbRoom?.state?.guestReady;
-      if (bothReady) {
-        setPhase("PLAYING");
-      }
     }
   }, [isOnline, dbRoom, phase]);
 
@@ -93,6 +90,38 @@ export default function MathArenaGame() {
       winner: null,
     };
   }, [dbRoom, userId, grade, character]);
+
+  // --- Rematch Logic (Host Only) ---
+  React.useEffect(() => {
+    const handleRematchTransition = async () => {
+      if (
+        dbRoom &&
+        dbRoom.rematch_accepted_by &&
+        dbRoom.host_id === userId &&
+        isOnline
+      ) {
+        // swap the character for the next round if we want, or just reset.
+        // For now, Math Arena just increments round.
+        const nextRound = (dbRoom.state?.round || 0) + 1;
+
+        await updateRoom({
+          status: "PLAYING" as const,
+          state: {
+            ...dbRoom.state,
+            round: nextRound,
+            hostReady: true,
+            guestReady: true,
+            rematch_requested_by: null,
+            rematch_accepted_by: null,
+          } as Partial<MathArenaRoomState>,
+        });
+      }
+    };
+
+    if (dbRoom?.state?.rematch_accepted_by && dbRoom.host_id === userId) {
+      handleRematchTransition();
+    }
+  }, [dbRoom, userId, isOnline, updateRoom]);
 
   const handleStartOnline = async () => {
     setIsOnline(true);
@@ -163,7 +192,7 @@ export default function MathArenaGame() {
                   {sector.name}
                 </span>
                 <div
-                  className={`h-px flex-1 bg-linear-to-r from-white/10 to-transparent`}
+                  className={`h-px flex-1 bg-linear-to-r from-border to-transparent`}
                 />
               </div>
 
@@ -315,12 +344,25 @@ export default function MathArenaGame() {
 
   return (
     <CombatSystem
+      key={dbRoom?.state?.round || 0}
       gameState={gameState}
-      onEndGame={() => setPhase("RESULT")}
+      onEndGame={() => {
+        if (isOnline) {
+          updateRoomStatus("FINISHED");
+        } else {
+          setPhase("RESULT");
+        }
+      }}
       onQuit={() => {
         leaveRoom();
         setPhase("HUB");
       }}
+      isOnline={isOnline}
+      rematchRequestedBy={dbRoom?.state?.rematch_requested_by}
+      userId={userId}
+      requestRematch={requestRematch}
+      acceptRematch={acceptRematch}
+      declineRematch={declineRematch}
     />
   );
 }

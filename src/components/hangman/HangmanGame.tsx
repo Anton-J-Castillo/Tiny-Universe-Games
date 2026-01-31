@@ -21,6 +21,8 @@ interface HangmanRoomState extends Record<string, unknown> {
   guesserId: string;
   status: "LOBBY" | "PLAYING" | "FINISHED";
   scores: Record<string, number>;
+  rematch_requested_by?: string | null;
+  rematch_accepted_by?: string | null;
 }
 
 import { getPersistentGuestId } from "@/lib/multiplayer/identity";
@@ -53,6 +55,11 @@ export default function HangmanGame() {
     findOrCreateMatch,
     updateRoomState,
     updateRoomStatus,
+    updateRoom,
+    leaveRoom,
+    requestRematch,
+    acceptRematch,
+    declineRematch,
   } = useSupabaseGame<HangmanRoomState, Record<string, unknown>>(
     "hangman",
     userId,
@@ -60,6 +67,12 @@ export default function HangmanGame() {
   );
 
   const [internalSearching, setInternalSearching] = useState(false);
+
+  const handleExit = useCallback(async () => {
+    setInternalSearching(false);
+    await leaveRoom();
+    setMode(null);
+  }, [leaveRoom]);
 
   // Derived
   const isSolo = mode === "SOLO";
@@ -95,6 +108,16 @@ export default function HangmanGame() {
     return dbRoom?.state?.makerId === userId;
   }, [isSolo, dbRoom?.state?.makerId, userId]);
 
+  const isGuesser = useMemo(() => {
+    if (isSolo) return true;
+    return dbRoom?.state?.guesserId === userId;
+  }, [isSolo, dbRoom?.state?.guesserId, userId]);
+
+  const isSpectator = useMemo(() => {
+    if (isSolo) return false;
+    return !isMaker && !isGuesser;
+  }, [isSolo, isMaker, isGuesser]);
+
   const incorrectLetters = guessedLetters.filter(
     (l) => !currentWord.toLowerCase().includes(l.toLowerCase()),
   );
@@ -115,6 +138,7 @@ export default function HangmanGame() {
     if (dbPlayers.length < 2) return "WAITING_OPPONENT";
     if (dbRoom.status === "FINISHED") return "RESULTS";
     if (!dbRoom.state?.word) return isMaker ? "SETUP" : "WAITING_FOR_WORD";
+    // Unified PLAYING phase for everyone if word exists
     return "PLAYING";
   }, [mode, dbRoom, internalSearching, dbPlayers.length, isMaker]);
 
@@ -137,14 +161,22 @@ export default function HangmanGame() {
       !dbRoom.state?.makerId &&
       dbRoom.host_id === userId
     ) {
-      // Sort players to ensure Maker/Guesser assignment is consistent across renders
+      // Sort players first to have a stable order, then pick one randomly
       const sorted = [...dbPlayers].sort((a, b) =>
         a.user_id.localeCompare(b.user_id),
       );
+      const isFirstSortedMaker = Math.random() > 0.5;
+      const maker = sorted[isFirstSortedMaker ? 0 : 1];
+      const guesser = sorted[isFirstSortedMaker ? 1 : 0];
+
+      console.log("[HangmanGame] Initializing roles:", {
+        maker: maker.user_id,
+        guesser: guesser.user_id,
+      });
 
       updateRoomState({
-        makerId: sorted[0].user_id,
-        guesserId: sorted[1].user_id,
+        makerId: maker.user_id,
+        guesserId: guesser.user_id,
         scores: {
           [sorted[0].user_id]: 0,
           [sorted[1].user_id]: 0,
@@ -152,9 +184,67 @@ export default function HangmanGame() {
         word: "",
         category: "",
         guessedLetters: [],
-      } as Record<string, unknown>);
+      });
     }
   }, [dbRoom, mode, dbPlayers, userId, updateRoomState]);
+
+  // --- Rematch Logic (Host Only) ---
+  useEffect(() => {
+    const handleRematchTransition = async () => {
+      const rematchRequestedBy = dbRoom?.state?.rematch_requested_by;
+      const rematchAcceptedBy = dbRoom?.state?.rematch_accepted_by;
+
+      if (
+        dbRoom &&
+        rematchAcceptedBy &&
+        dbRoom.host_id === userId &&
+        mode === "ONLINE" &&
+        rematchAcceptedBy !== rematchRequestedBy
+      ) {
+        console.log("[HangmanGame] Rematch transition triggered by host:", {
+          requestedBy: rematchRequestedBy,
+          acceptedBy: rematchAcceptedBy,
+        });
+        const prevMakerId = dbRoom.state?.makerId;
+        const prevGuesserId = dbRoom.state?.guesserId;
+        const result = dbRoom.state?.result as string | undefined;
+        const currentScores = dbRoom.state?.scores || {};
+        const newScores = { ...currentScores };
+
+        if (!prevMakerId || !prevGuesserId) return;
+
+        // Award point for previous round if finished
+        if (dbRoom.status === "FINISHED") {
+          if (result === "GUESSER_WIN" && prevGuesserId) {
+            newScores[prevGuesserId] = (newScores[prevGuesserId] || 0) + 1;
+          } else if (result === "MAKER_WIN" && prevMakerId) {
+            newScores[prevMakerId] = (newScores[prevMakerId] || 0) + 1;
+          }
+        }
+
+        // Swap roles and reset for next round - atomic update through updateRoom
+        await updateRoom({
+          status: "PLAYING" as const,
+          state: {
+            ...dbRoom.state,
+            makerId: prevGuesserId,
+            guesserId: prevMakerId,
+            word: "",
+            category: "",
+            guessedLetters: [],
+            scores: newScores,
+            result: null,
+            rematch_requested_by: null,
+            rematch_accepted_by: null,
+          } as Partial<HangmanRoomState>,
+        });
+      }
+    };
+
+    if (dbRoom?.state?.rematch_accepted_by && dbRoom.host_id === userId) {
+      handleRematchTransition();
+    }
+  }, [dbRoom, mode, userId, updateRoom]);
 
   const addGuessedLetter = useCallback(
     (rawLetter: string) => {
@@ -196,7 +286,14 @@ export default function HangmanGame() {
           );
 
         if (wordWon || newIncorrect.length >= MAX_MISTAKES) {
-          updateRoomStatus("FINISHED");
+          updateRoom({
+            status: "FINISHED",
+            state: {
+              ...(dbRoom?.state || {}),
+              result: wordWon ? "GUESSER_WIN" : "MAKER_WIN",
+              guessedLetters: nextGuessed,
+            },
+          });
         }
       }
     },
@@ -210,8 +307,9 @@ export default function HangmanGame() {
       isMaker,
       guessedLetters,
       currentWord,
+      updateRoom,
+      dbRoom?.state,
       updateRoomState,
-      updateRoomStatus,
     ],
   );
 
@@ -313,7 +411,7 @@ export default function HangmanGame() {
             <span className="text-xs font-black text-nexus-cyan uppercase tracking-[0.4em]">
               Mission Code
             </span>
-            <div className="text-6xl font-black text-white tracking-widest font-mono">
+            <div className="text-6xl font-black text-foreground tracking-widest font-mono">
               {dbRoom.code}
             </div>
             <p className="text-xs text-gray-500 font-bold max-w-[200px]">
@@ -323,7 +421,7 @@ export default function HangmanGame() {
         )}
 
         <button
-          onClick={() => setMode(null)}
+          onClick={handleExit}
           className="mt-8 px-8 py-3 bg-white/5 border border-white/10 text-gray-400 hover:text-white uppercase font-black tracking-widest rounded-xl transition-all hover:bg-red-500/10 hover:border-red-500/50"
         >
           Cancel Search
@@ -335,9 +433,10 @@ export default function HangmanGame() {
   if (phase === "SETUP") {
     return (
       <HangmanWordSetup
-        onSet={(word, category) =>
-          updateRoomState({ word, category, guessedLetters: [] })
-        }
+        onSet={(word, category) => {
+          updateRoomState({ word, category, guessedLetters: [] });
+          updateRoomStatus("PLAYING");
+        }}
       />
     );
   }
@@ -346,15 +445,15 @@ export default function HangmanGame() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[70vh] gap-8">
         <div className="w-16 h-16 border-4 border-nexus-violet border-t-transparent rounded-full animate-spin" />
-        <h2 className="text-3xl font-black italic tracking-widest uppercase">
+        <h2 className="text-3xl font-black italic tracking-widest uppercase text-foreground">
           Opposition is setting the trap...
         </h2>
-        <p className="text-gray-500 font-bold uppercase">
+        <p className="text-muted-foreground font-bold uppercase">
           Waiting for {opponent?.username || "Maker"} to enter word
         </p>
         <button
           onClick={() => setMode(null)}
-          className="text-gray-600 hover:text-white uppercase text-xs font-black tracking-widest mt-4"
+          className="text-muted-foreground hover:text-foreground uppercase text-xs font-black tracking-widest mt-4"
         >
           Leave Lobby
         </button>
@@ -366,19 +465,25 @@ export default function HangmanGame() {
     <div className="flex flex-col items-center gap-8 sm:gap-12 py-8 sm:py-12 px-4 sm:px-6 max-w-7xl mx-auto w-full bg-background text-foreground">
       <div className="w-full flex flex-col sm:flex-row justify-between items-center bg-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl border-4 border-border shadow-xl gap-4 sm:gap-0">
         <button
-          onClick={() => setMode(null)}
-          className="text-gray-500 hover:text-white font-black uppercase tracking-tighter text-xs sm:text-sm order-2 sm:order-0"
+          onClick={handleExit}
+          className="text-muted-foreground hover:text-foreground font-black uppercase tracking-tighter text-xs sm:text-sm order-2 sm:order-0"
         >
           ← Exit Session
         </button>
 
         <div className="flex items-center gap-4 sm:gap-12 order-1 sm:order-0">
-          {/* My Info */}
           <div className="flex flex-col items-center">
-            <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest">
-              {isMaker ? "Maker" : "Guesser"} (You)
+            <span className="text-[8px] font-black text-muted-foreground uppercase tracking-widest">
+              {isMaker
+                ? "Maker"
+                : isGuesser
+                  ? "Guesser"
+                  : isSpectator
+                    ? "Spectator"
+                    : "Player"}{" "}
+              {mode === "ONLINE" && "(You)"}
             </span>
-            <span className="text-sm font-bold text-white truncate max-w-[100px]">
+            <span className="text-sm font-bold text-foreground truncate max-w-[100px]">
               {username}
             </span>
             <span className="text-2xl font-black italic text-nexus-cyan mt-1">
@@ -386,21 +491,21 @@ export default function HangmanGame() {
             </span>
           </div>
 
-          <div className="h-10 w-px bg-white/10" />
+          <div className="h-10 w-px bg-border" />
           <div className="text-nexus-cyan font-black italic tracking-widest text-xl">
             VS
           </div>
-          <div className="h-10 w-px bg-white/10" />
+          <div className="h-10 w-px bg-border" />
 
           {/* Opponent Info */}
           <div className="flex flex-col items-center">
-            <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest">
+            <span className="text-[8px] font-black text-muted-foreground uppercase tracking-widest">
               {!isMaker ? "Maker" : "Guesser"}
             </span>
-            <span className="text-sm font-bold text-gray-400 truncate max-w-[100px]">
+            <span className="text-sm font-bold text-muted-foreground truncate max-w-[100px]">
               {opponent?.username || (isSolo ? "CPU" : "Searching...")}
             </span>
-            <span className="text-2xl font-black italic text-white/40 mt-1">
+            <span className="text-2xl font-black italic text-muted-foreground/40 mt-1">
               {opponent ? dbRoom?.state?.scores?.[opponent.user_id] || 0 : "-"}
             </span>
           </div>
@@ -415,7 +520,7 @@ export default function HangmanGame() {
               Your Turn to Guess
             </div>
           )}
-          <div className="text-white/10 font-black italic uppercase text-[8px] sm:text-xs">
+          <div className="text-muted-foreground/40 font-black italic uppercase text-[8px] sm:text-xs">
             Room: {dbRoom?.code || "Local"}
           </div>
         </div>
@@ -429,6 +534,20 @@ export default function HangmanGame() {
 
         <div className="flex flex-col gap-12 items-center">
           <div className="flex flex-col items-center gap-4">
+            {!isSolo && (
+              <div className="mb-2 text-center animate-in fade-in slide-in-from-top-4 duration-700">
+                <span className="text-[8px] font-black text-muted-foreground uppercase tracking-[0.5em] block mb-1">
+                  Active Mission
+                </span>
+                <p className="text-sm sm:text-lg font-black italic text-foreground uppercase tracking-widest">
+                  {isGuesser
+                    ? "Neural reconstruction in progress"
+                    : isMaker
+                      ? `${opponent?.username || "Guesser"} is decoding your word`
+                      : "Monitoring reconstruction sequence"}
+                </p>
+              </div>
+            )}
             <WordDisplay
               wordToGuess={currentWord}
               guessedLetters={guessedLetters}
@@ -436,18 +555,18 @@ export default function HangmanGame() {
             />
             <div className="flex flex-wrap justify-center gap-4 mt-6">
               <div className="px-4 py-2 bg-nexus-dark/50 border border-white/5 rounded-2xl flex flex-col items-center min-w-[80px]">
-                <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest">
+                <span className="text-[8px] font-black text-muted-foreground uppercase tracking-widest">
                   Category
                 </span>
                 <span className="text-sm font-bold text-nexus-cyan uppercase truncate max-w-[120px]">
                   {currentCategory}
                 </span>
               </div>
-              <div className="px-4 py-2 bg-nexus-dark/50 border border-white/5 rounded-2xl flex flex-col items-center min-w-[80px]">
-                <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest">
+              <div className="px-4 py-2 bg-muted/50 border border-border rounded-2xl flex flex-col items-center min-w-[80px]">
+                <span className="text-[8px] font-black text-muted-foreground uppercase tracking-widest">
                   Letters
                 </span>
-                <span className="text-sm font-bold text-white uppercase">
+                <span className="text-sm font-bold text-foreground uppercase">
                   {currentWord.replace(/\s/g, "").length}
                 </span>
               </div>
@@ -455,16 +574,16 @@ export default function HangmanGame() {
                 <span className="text-[8px] font-black text-nexus-cyan uppercase tracking-widest">
                   Word Count
                 </span>
-                <span className="text-xl font-black text-white">
+                <span className="text-xl font-black text-foreground">
                   {currentWord.trim().split(/\s+/).filter(Boolean).length}
                 </span>
               </div>
               {currentWord.includes(" ") && (
-                <div className="px-4 py-2 bg-white/5 border border-white/10 rounded-2xl flex flex-col items-center min-w-[80px]">
-                  <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest">
+                <div className="px-4 py-2 bg-muted/50 border border-border rounded-2xl flex flex-col items-center min-w-[80px]">
+                  <span className="text-[8px] font-black text-muted-foreground uppercase tracking-widest">
                     Spaces
                   </span>
-                  <span className="text-sm font-bold text-white uppercase">
+                  <span className="text-sm font-bold text-foreground uppercase">
                     {currentWord.split(" ").length - 1}
                   </span>
                 </div>
@@ -481,17 +600,18 @@ export default function HangmanGame() {
               disabled={
                 isWinner ||
                 isLoser ||
+                !isGuesser ||
                 (mode === "ONLINE" && !isSolo && dbPlayers.length < 2)
               }
             />
-            <div className="flex justify-center gap-4 mt-8 pt-6 border-t border-white/5">
+            <div className="flex justify-center gap-4 mt-8 pt-6 border-t border-border/50">
               {[...Array(MAX_MISTAKES)].map((_, i) => (
                 <div
                   key={i}
                   className={`text-3xl font-black italic transition-all duration-500 ${
                     i < incorrectLetters.length
                       ? "text-red-500 scale-125 drop-shadow-[0_0_10px_rgba(239,68,68,0.5)]"
-                      : "text-white/10"
+                      : "text-muted-foreground/20"
                   }`}
                 >
                   X
@@ -520,16 +640,16 @@ export default function HangmanGame() {
                 >
                   {isWinner ? "MISSION SUCCESS" : "TERMINATED"}
                 </h2>
-                <p className="text-[10px] sm:text-xs font-black text-white/30 uppercase tracking-[0.5em]">
+                <p className="text-[10px] sm:text-xs font-black text-muted-foreground/60 uppercase tracking-[0.5em]">
                   Neural Reconstruction {isWinner ? "Verified" : "Failed"}
                 </p>
               </div>
 
-              <div className="bg-white/5 border border-white/10 rounded-[3rem] p-8 sm:p-16 space-y-4 sm:space-y-8 shadow-4xl mx-4 sm:mx-0">
-                <p className="text-gray-400 text-sm sm:text-xl font-bold uppercase tracking-widest leading-relaxed">
+              <div className="bg-muted/10 border border-border rounded-[3rem] p-8 sm:p-16 space-y-4 sm:space-y-8 shadow-4xl mx-4 sm:mx-0">
+                <p className="text-muted-foreground text-sm sm:text-xl font-bold uppercase tracking-widest leading-relaxed">
                   The target word was
                 </p>
-                <div className="text-4xl sm:text-7xl lg:text-9xl font-black text-nexus-cyan italic uppercase tracking-widest underline decoration-white underline-offset-8 sm:underline-offset-20 wrap-break-word">
+                <div className="text-4xl sm:text-7xl lg:text-9xl font-black text-nexus-cyan italic uppercase tracking-widest underline decoration-foreground/20 underline-offset-8 sm:underline-offset-20 wrap-break-word">
                   {currentWord}
                 </div>
               </div>
@@ -537,46 +657,69 @@ export default function HangmanGame() {
                 {isSolo ? (
                   <button
                     onClick={resetSolo}
-                    className="w-full sm:w-auto px-12 py-5 bg-white text-black font-black italic rounded-2xl hover:scale-110 active:scale-95 transition-all uppercase tracking-widest text-lg sm:text-xl shadow-5xl"
+                    className="w-full sm:w-auto px-12 py-5 bg-foreground text-background font-black italic rounded-2xl hover:scale-110 active:scale-95 transition-all uppercase tracking-widest text-lg sm:text-xl shadow-5xl"
                   >
                     Re-Deploy
                   </button>
                 ) : (
-                  <button
-                    onClick={() => {
-                      // ... existing logic preserved ...
-                      const newMakerId = dbRoom?.state?.guesserId || "";
-                      const newGuesserId = dbRoom?.state?.makerId || "";
-                      const currentScores = dbRoom?.state?.scores || {};
-                      const newScores = { ...currentScores };
-                      if (isWinner && dbRoom?.state?.guesserId) {
-                        newScores[dbRoom.state.guesserId] =
-                          (newScores[dbRoom.state.guesserId] || 0) + 1;
-                      } else if (isLoser && dbRoom?.state?.makerId) {
-                        newScores[dbRoom.state.makerId] =
-                          (newScores[dbRoom.state.makerId] || 0) + 1;
-                      }
-                      updateRoomState({
-                        makerId: newMakerId,
-                        guesserId: newGuesserId,
-                        word: "",
-                        category: "",
-                        guessedLetters: [],
-                        scores: newScores,
-                      });
-                      updateRoomStatus("PLAYING");
-                    }}
-                    className="w-full sm:w-auto px-12 py-5 bg-nexus-purple text-white font-black italic rounded-2xl hover:scale-110 active:scale-95 transition-all uppercase tracking-widest text-lg sm:text-xl shadow-5xl"
-                  >
-                    Next Round
-                  </button>
+                  <div className="flex flex-col items-center gap-6 w-full sm:w-auto">
+                    <div className="flex flex-col sm:flex-row gap-4 w-full justify-center">
+                      {dbRoom?.state?.rematch_requested_by === userId ? (
+                        <div className="px-12 py-5 bg-muted/10 text-muted-foreground/60 font-black italic rounded-2xl animate-pulse uppercase tracking-widest text-lg sm:text-xl text-center border border-border/50 min-w-[240px]">
+                          Waiting for {opponent?.username || "Opponent"}...
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            if (dbRoom?.state?.rematch_requested_by)
+                              acceptRematch();
+                            else requestRematch();
+                          }}
+                          className={`w-full sm:w-auto px-12 py-5 font-black italic rounded-2xl transition-all uppercase tracking-widest text-lg sm:text-xl shadow-5xl active:scale-95 cursor-pointer relative z-50 ${
+                            dbRoom?.state?.rematch_requested_by
+                              ? "bg-nexus-cyan text-black hover:scale-110 shadow-[0_0_30px_rgba(6,182,212,0.4)] border-2 border-white/20"
+                              : "bg-nexus-purple text-white hover:scale-105"
+                          }`}
+                        >
+                          {dbRoom?.state?.rematch_requested_by
+                            ? "Accept Rematch"
+                            : "Play Again"}
+                        </button>
+                      )}
+
+                      {(dbRoom?.state?.rematch_requested_by !== userId ||
+                        !dbRoom?.state?.rematch_requested_by) && (
+                        <button
+                          onClick={
+                            dbRoom?.state?.rematch_requested_by
+                              ? declineRematch
+                              : handleExit
+                          }
+                          className="w-full sm:w-auto px-12 py-5 bg-muted/10 border border-border text-foreground font-black italic rounded-2xl hover:bg-muted/20 transition-all uppercase tracking-widest text-lg sm:text-xl active:scale-95"
+                        >
+                          {dbRoom?.state?.rematch_requested_by
+                            ? "Decline"
+                            : "Nexus Hub"}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Opponent Request Indicator (Below Button) */}
+                    {dbRoom?.state?.rematch_requested_by &&
+                      dbRoom.state.rematch_requested_by !== userId && (
+                        <motion.div
+                          initial={{ opacity: 0, y: -10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className="bg-nexus-cyan/5 border border-nexus-cyan/20 px-8 py-3 rounded-2xl backdrop-blur-md"
+                        >
+                          <span className="text-nexus-cyan text-xs font-black uppercase tracking-[0.3em] animate-pulse text-center block">
+                            {opponent?.username || "Opponent"} IS REQUESTING A
+                            REMATCH!
+                          </span>
+                        </motion.div>
+                      )}
+                  </div>
                 )}
-                <button
-                  onClick={() => setMode(null)}
-                  className="w-full sm:w-auto px-12 py-5 bg-white/5 border border-white/10 text-white font-black italic rounded-2xl hover:bg-white/10 transition-all uppercase tracking-widest text-lg sm:text-xl"
-                >
-                  Nexus Hub
-                </button>
               </div>
             </motion.div>
           </motion.div>

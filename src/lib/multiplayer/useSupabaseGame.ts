@@ -18,7 +18,8 @@ export interface GameRoom<T = Record<string, unknown>, S = string> {
   status: S;
   state: T;
   host_id: string;
-  phase_ends_at: string | null;
+  rematch_requested_by?: string | null;
+  rematch_accepted_by?: string | null;
 }
 
 export function useSupabaseGame<
@@ -34,6 +35,7 @@ export function useSupabaseGame<
   const globalPresenceRef = useRef<RealtimeChannel | null>(null);
   const heartbeatIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const inactivityCheckIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const roomRef = useRef<GameRoom<T, S> | null>(null);
 
   // Global Presence Tracker
   useEffect(() => {
@@ -63,26 +65,42 @@ export function useSupabaseGame<
   }, [gameType, userId, username]);
 
   const leaveRoom = useCallback(async () => {
-    if (!room) return;
+    const currentRoom = room || roomRef.current;
+    if (!currentRoom) return;
 
     if (heartbeatIntervalRef.current) {
       clearInterval(heartbeatIntervalRef.current);
+      heartbeatIntervalRef.current = null;
     }
     if (inactivityCheckIntervalRef.current) {
       clearInterval(inactivityCheckIntervalRef.current);
+      inactivityCheckIntervalRef.current = null;
     }
 
     if (channelRef.current) {
       supabase.removeChannel(channelRef.current);
+      channelRef.current = null;
     }
 
     // Remove player record
     await supabase
       .from("game_players")
       .delete()
-      .match({ room_id: room.id, user_id: userId });
+      .match({ room_id: currentRoom.id, user_id: userId });
+
+    // Room Cleanup: ONLY delete if the game has actually started or finished.
+    // Lobbies should persist even if empty for the "hub" experience.
+    const { count } = await supabase
+      .from("game_players")
+      .select("*", { count: "exact", head: true })
+      .eq("room_id", currentRoom.id);
+
+    if (count === 0 && currentRoom.status !== "LOBBY") {
+      await supabase.from("game_rooms").delete().eq("id", currentRoom.id);
+    }
 
     setRoom(null);
+    roomRef.current = null;
     setPlayers([]);
   }, [room, userId]);
 
@@ -123,7 +141,29 @@ export function useSupabaseGame<
         }
 
         if (!roomData) throw new Error("Could not load or create room");
+
+        // NEW: If room is empty, reset its state and become host to prevent stale game data
+        const { count: activePlayersCount } = await supabase
+          .from("game_players")
+          .select("*", { count: "exact", head: true })
+          .eq("room_id", roomData.id);
+
+        if (activePlayersCount === 0) {
+          await supabase
+            .from("game_rooms")
+            .update({
+              status: "LOBBY" as S,
+              state: {},
+              host_id: userId,
+            })
+            .eq("id", roomData.id);
+          roomData.status = "LOBBY" as S;
+          roomData.state = {} as T;
+          roomData.host_id = userId;
+        }
+
         setRoom(roomData);
+        roomRef.current = roomData;
 
         // 2. Add/Update Player
         const { error: playerError } = await supabase
@@ -186,19 +226,71 @@ export function useSupabaseGame<
             .match({ room_id: roomData!.id, user_id: userId });
         }, 5000);
 
-        // 5. Host Migration & Inactivity Check (Host only)
-        if (roomData.host_id === userId) {
-          inactivityCheckIntervalRef.current = setInterval(async () => {
-            const fiveSecondsAgo = new Date(Date.now() - 15000).toISOString();
+        // 5. Inactivity Check & Host Migration (Run by all players to detect dead host)
+        inactivityCheckIntervalRef.current = setInterval(async () => {
+          const fifteenSecondsAgo = new Date(Date.now() - 15000).toISOString();
 
-            // Delete inactive players
-            await supabase
+          // Get latest room and players to check for host health
+          const { data: dbRoom } = await supabase
+            .from("game_rooms")
+            .select("host_id, status")
+            .eq("id", roomData!.id)
+            .single();
+
+          if (!dbRoom) return;
+
+          // Cleanup inactive players (excluding myself)
+          await supabase
+            .from("game_players")
+            .delete()
+            .eq("room_id", roomData!.id)
+            .lt("last_seen_at", fifteenSecondsAgo)
+            .neq("user_id", userId);
+
+          // Refresh players list count to see if room is empty
+          const { count: activeCount } = await supabase
+            .from("game_players")
+            .select("*", { count: "exact", head: true })
+            .eq("room_id", roomData!.id);
+
+          if (activeCount === 0 && dbRoom.status !== "LOBBY") {
+            await supabase.from("game_rooms").delete().eq("id", roomData!.id);
+            if (inactivityCheckIntervalRef.current)
+              clearInterval(inactivityCheckIntervalRef.current);
+            return;
+          }
+
+          // Host Migration: If current host is inactive, promote oldest active player
+          const { data: hostPlayer } = await supabase
+            .from("game_players")
+            .select("last_seen_at")
+            .match({ room_id: roomData!.id, user_id: dbRoom.host_id })
+            .single();
+
+          if (!hostPlayer || hostPlayer.last_seen_at < fifteenSecondsAgo) {
+            // Find oldest active player to be new host
+            const { data: playersList } = await supabase
               .from("game_players")
-              .delete()
+              .select("user_id")
               .eq("room_id", roomData!.id)
-              .lt("last_seen_at", fiveSecondsAgo);
-          }, 10000);
-        }
+              .gt("last_seen_at", fifteenSecondsAgo)
+              .order("last_seen_at", { ascending: true })
+              .limit(1);
+
+            if (playersList && playersList[0]?.user_id === userId) {
+              // I am the new host candidate!
+              await supabase
+                .from("game_rooms")
+                .update({ host_id: userId })
+                .eq("id", roomData!.id);
+
+              await supabase
+                .from("game_players")
+                .update({ is_host: true })
+                .match({ room_id: roomData!.id, user_id: userId });
+            }
+          }
+        }, 10000);
 
         // Initial players load
         const { data: initialPlayers } = await supabase
@@ -259,6 +351,83 @@ export function useSupabaseGame<
     [room, userId],
   );
 
+  const requestRematch = useCallback(async () => {
+    if (!room) {
+      console.error("[useSupabaseGame] requestRematch: Room is null");
+      return;
+    }
+    console.log(
+      "[useSupabaseGame] requestRematch: Sending request into state for room",
+      room.id,
+    );
+
+    const newState = {
+      ...(room.state || {}),
+      rematch_requested_by: userId,
+      rematch_accepted_by: null,
+    };
+
+    const { error } = await supabase
+      .from("game_rooms")
+      .update({ state: newState })
+      .eq("id", room.id);
+
+    if (error) {
+      console.error("[useSupabaseGame] requestRematch error:", error);
+    } else {
+      console.log("[useSupabaseGame] requestRematch: Success");
+    }
+  }, [room, userId]);
+
+  const acceptRematch = useCallback(async () => {
+    if (!room) {
+      console.error("[useSupabaseGame] acceptRematch: Room is null");
+      return;
+    }
+    console.log(
+      "[useSupabaseGame] acceptRematch: Sending acceptance into state for room",
+      room.id,
+    );
+
+    const newState = {
+      ...(room.state || {}),
+      rematch_accepted_by: userId,
+    };
+
+    const { error } = await supabase
+      .from("game_rooms")
+      .update({ state: newState })
+      .eq("id", room.id);
+
+    if (error) {
+      console.error("[useSupabaseGame] acceptRematch error:", error);
+    } else {
+      console.log("[useSupabaseGame] acceptRematch: Success");
+    }
+  }, [room, userId]);
+
+  const declineRematch = useCallback(async () => {
+    if (!room) return;
+    console.log(
+      "[useSupabaseGame] declineRematch: Sending decline (clearing state rematch fields)",
+    );
+
+    const newState = {
+      ...(room.state || {}),
+      rematch_requested_by: null,
+      rematch_accepted_by: null,
+    };
+
+    const { error } = await supabase
+      .from("game_rooms")
+      .update({ state: newState })
+      .eq("id", room.id);
+
+    if (error) {
+      console.error("[useSupabaseGame] declineRematch error:", error);
+    }
+  }, [room]);
+
   const setPlayerMetadata = useCallback(
     async (metadata: Partial<PM>) => {
       if (!room) return;
@@ -312,78 +481,94 @@ export function useSupabaseGame<
   // Unmount cleanup
   useEffect(() => {
     return () => {
+      // Attempt to leave room cleanly
+      if (roomRef.current) {
+        const roomId = roomRef.current.id;
+        // We use a fire-and-forget delete here since we're unmounting
+        supabase
+          .from("game_players")
+          .delete()
+          .match({ room_id: roomId, user_id: userId })
+          .then(() => {
+            // If it was a started game and now empty, delete room
+            supabase
+              .from("game_players")
+              .select("*", { count: "exact", head: true })
+              .eq("room_id", roomId)
+              .then(({ count }) => {
+                if (count === 0) {
+                  // Note: We can't easily check status here without re-fetching
+                }
+              });
+          });
+      }
+
       if (heartbeatIntervalRef.current)
         clearInterval(heartbeatIntervalRef.current);
       if (inactivityCheckIntervalRef.current)
         clearInterval(inactivityCheckIntervalRef.current);
       if (channelRef.current) supabase.removeChannel(channelRef.current);
     };
-  }, []);
+  }, [userId]);
 
   const findOrCreateMatch = useCallback(async () => {
     try {
-      // 1. Find the most recently created lobby for this game type
-      const { data: lobbies, error: findError } = await supabase
-        .from("game_rooms")
-        .select("code, id")
-        .eq("game_type", gameType)
-        .eq("status", "LOBBY")
-        .order("id", { ascending: false })
-        .limit(20); // Increased limit to find more potential matches
+      const tenSecondsAgo = () => new Date(Date.now() - 10000).toISOString();
 
-      if (findError) throw findError;
+      const searchLobbies = async () => {
+        const { data: lobbies } = await supabase
+          .from("game_rooms")
+          .select("code, id, host_id")
+          .eq("game_type", gameType)
+          .eq("status", "LOBBY")
+          .order("id", { ascending: false })
+          .limit(15);
 
-      let joined = false;
-      if (lobbies && lobbies.length > 0) {
-        // Try to join one that isn't full (exclude current user stale records)
-        const tenSecondsAgo = new Date(Date.now() - 10000).toISOString();
+        if (!lobbies) return null;
+
         for (const lobby of lobbies) {
+          // Check if host is actually active
+          const { data: hostCheck } = await supabase
+            .from("game_players")
+            .select("last_seen_at")
+            .match({ room_id: lobby.id, user_id: lobby.host_id })
+            .single();
+
+          if (!hostCheck || hostCheck.last_seen_at < tenSecondsAgo()) {
+            continue; // Skip rooms with dead hosts for matchmaking
+          }
+
           const { count } = await supabase
             .from("game_players")
             .select("*", { count: "exact", head: true })
             .eq("room_id", lobby.id)
-            .gt("last_seen_at", tenSecondsAgo)
+            .gt("last_seen_at", tenSecondsAgo())
             .neq("user_id", userId);
 
-          // Join if room has exactly one other active player (perfect match)
-          // AND it's not the room the user might already be in (if they are re-matching)
-          if (count === 1 && lobby.id !== room?.id) {
-            await joinOrCreateRoom(lobby.code);
-            joined = true;
-            break;
+          // Join if room has < 2 players (and isn't the one we might be staying in)
+          if ((count || 0) < 2 && lobby.id !== room?.id) {
+            return lobby.code;
           }
         }
+        return null;
+      };
 
-        // If we didn't find a perfect match, try joining any non-full room that isn't ours
-        if (!joined) {
-          for (const lobby of lobbies) {
-            const { count } = await supabase
-              .from("game_players")
-              .select("*", { count: "exact", head: true })
-              .eq("room_id", lobby.id)
-              .gt("last_seen_at", tenSecondsAgo)
-              .neq("user_id", userId);
+      // 1. Initial Search
+      let matchCode = await searchLobbies();
 
-            // Allow joining an empty room (count === 0) if it exists (maybe creator dropped)
-            // But prefer rooms with 1 player first (handled above)
-            if ((count || 0) < 2 && lobby.id !== room?.id) {
-              await joinOrCreateRoom(lobby.code);
-              joined = true;
-              break;
-            }
-          }
-        }
-      }
-
-      if (!joined) {
-        // Random delay (500-1500ms) to reduce race condition where two players
-        // search at exact same time, find nothing, and both create rooms.
+      if (!matchCode) {
+        // 2. Wait a bit to let other concurrent creations/joins settle
         await new Promise((resolve) =>
           setTimeout(resolve, 500 + Math.random() * 1000),
         );
+        // 3. Double Check
+        matchCode = await searchLobbies();
+      }
 
-        // Double check one last time before creating?
-        // For simplicity, just create. The delay helps significantly.
+      if (matchCode) {
+        await joinOrCreateRoom(matchCode);
+      } else {
+        // 4. Create new room if still nothing
         const newCode = `${gameType.substring(0, 3).toUpperCase()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
         await joinOrCreateRoom(newCode);
       }
@@ -407,5 +592,8 @@ export function useSupabaseGame<
     updateRoomStatus,
     setReady,
     setPlayerMetadata,
+    requestRematch,
+    acceptRematch,
+    declineRematch,
   } as const;
 }

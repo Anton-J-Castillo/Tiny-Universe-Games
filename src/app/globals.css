@@ -62,6 +62,14 @@
   --color-kid-orange: #ff9f29;
   --color-kid-green: #6bcb77;
   --color-kid-purple: #9974d0;
+
+  /* Nexus Palette */
+  --color-nexus-dark: #050510;
+  --color-nexus-violet: #7c3aed;
+  --color-nexus-purple: #9974d0;
+  --color-nexus-blue: #2563eb;
+  --color-nexus-cyan: #06b6d4;
+  --color-nexus-accent: #00f0ff;
 }
 
 :root {

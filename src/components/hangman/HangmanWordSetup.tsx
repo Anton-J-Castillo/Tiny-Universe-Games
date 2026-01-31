@@ -35,14 +35,14 @@ export function HangmanWordSetup({ onSet }: HangmanWordSetupProps) {
       animate={{ opacity: 1, y: 0 }}
       className="flex flex-col items-center justify-center min-h-[70vh] gap-8"
     >
-      <div className="bg-white/5 p-12 rounded-[3.5rem] border border-white/10 shadow-2xl backdrop-blur-3xl w-full max-w-lg border-b-nexus-violet/50 border-b-4">
-        <h2 className="text-5xl font-black italic tracking-tighter text-nexus-violet uppercase mb-8 text-center ring-text decoration-nexus-violet">
+      <div className="bg-card p-12 rounded-[3.5rem] border border-border shadow-2xl backdrop-blur-3xl w-full max-w-lg border-b-nexus-violet/50 border-b-4">
+        <h2 className="text-5xl font-black italic tracking-tighter text-nexus-violet uppercase mb-8 text-center decoration-nexus-violet">
           The Maker
         </h2>
 
         <form onSubmit={handleSubmit} className="space-y-8">
           <div className="space-y-2">
-            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-4">
+            <label className="text-[10px] font-black text-muted-foreground uppercase tracking-widest ml-4">
               Enter Secret Word
             </label>
             <input
@@ -51,12 +51,12 @@ export function HangmanWordSetup({ onSet }: HangmanWordSetupProps) {
               value={word}
               onChange={(e) => setWord(e.target.value)}
               placeholder="e.g. CYBERSPACE"
-              className="w-full bg-black/40 border border-white/10 rounded-2xl px-6 py-4 text-xl font-bold text-white focus:border-nexus-violet outline-none transition-all placeholder:text-gray-700"
+              className="w-full bg-muted/20 border border-border rounded-2xl px-6 py-4 text-xl font-bold text-foreground focus:border-nexus-violet outline-none transition-all placeholder:text-muted-foreground/30"
             />
           </div>
 
           <div className="space-y-2">
-            <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-4">
+            <label className="text-[10px] font-black text-muted-foreground uppercase tracking-widest ml-4">
               Category
             </label>
             <input
@@ -64,7 +64,7 @@ export function HangmanWordSetup({ onSet }: HangmanWordSetupProps) {
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               placeholder="e.g. Technology"
-              className="w-full bg-black/40 border border-white/10 rounded-2xl px-6 py-4 text-xl font-bold text-white focus:border-nexus-violet outline-none transition-all placeholder:text-gray-700"
+              className="w-full bg-muted/20 border border-border rounded-2xl px-6 py-4 text-xl font-bold text-foreground focus:border-nexus-violet outline-none transition-all placeholder:text-muted-foreground/30"
             />
           </div>
 
@@ -82,7 +82,7 @@ export function HangmanWordSetup({ onSet }: HangmanWordSetupProps) {
           </button>
         </form>
       </div>
-      <p className="text-gray-500 font-bold uppercase text-[10px] tracking-widest">
+      <p className="text-muted-foreground font-bold uppercase text-[10px] tracking-widest">
         You are the Maker. Set the trap for the Guesser.
       </p>
     </motion.div>

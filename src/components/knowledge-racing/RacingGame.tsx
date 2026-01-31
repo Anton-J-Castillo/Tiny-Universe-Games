@@ -214,11 +214,13 @@ export default function RacingGame({
 
   if (countdown > 0) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen">
-        <div className="text-9xl font-black mb-8 animate-pulse">
+      <div className="flex flex-col items-center justify-center min-h-screen bg-background">
+        <div className="text-9xl font-black mb-8 animate-pulse text-foreground">
           {countdown}
         </div>
-        <div className="text-2xl text-gray-400">Get Ready!</div>
+        <div className="text-2xl text-muted-foreground font-bold tracking-widest uppercase italic">
+          Get Ready!
+        </div>
       </div>
     );
   }
@@ -230,12 +232,12 @@ export default function RacingGame({
         <div className="flex items-center justify-between mb-6">
           <button
             onClick={onQuit}
-            className="text-gray-500 hover:text-white transition-colors"
+            className="text-muted-foreground hover:text-foreground transition-colors font-black uppercase tracking-widest text-xs"
           >
             ← Quit Race
           </button>
-          <div className="text-xl font-bold uppercase tracking-widest flex items-center gap-2">
-            <span>
+          <div className="text-xl font-bold uppercase tracking-widest flex items-center gap-2 text-foreground">
+            <span className="italic">
               {mode === "cpu"
                 ? "CPU BATTLE"
                 : mode === "versus"
@@ -263,8 +265,13 @@ export default function RacingGame({
 
         {/* Question Panel */}
         {currentQuestion && !isFinished && (
-          <div className="mt-4 bg-neutral-900 rounded-2xl border-2 border-neutral-800 p-6">
-            <div className="mb-4">
+          <div className="mt-4 bg-card rounded-2xl border-2 border-border p-6 shadow-2xl relative overflow-hidden">
+            <div className="absolute top-0 right-0 p-4 opacity-5">
+              <span className="text-6xl font-black italic tracking-tighter">
+                KNOWLEDGE
+              </span>
+            </div>
+            <div className="mb-4 relative z-10">
               <span
                 className={`inline-block px-3 py-1 rounded-full text-xs font-bold ${
                   currentQuestion.subject === "math"
@@ -283,10 +290,10 @@ export default function RacingGame({
                 {currentQuestion.subject.toUpperCase()}
               </span>
             </div>
-            <h3 className="text-2xl font-bold mb-6">
+            <h3 className="text-2xl font-bold mb-6 text-foreground relative z-10">
               {currentQuestion.question}
             </h3>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-4 relative z-10">
               {currentQuestion.options.map((option, index) => {
                 const isSelected = selectedAnswer === option;
                 const isCorrect = option === currentQuestion.answer;
@@ -300,11 +307,11 @@ export default function RacingGame({
                     className={`p-4 rounded-xl font-bold text-lg transition-all ${
                       showResult
                         ? isCorrect
-                          ? "bg-green-600 border-2 border-green-400"
+                          ? "bg-green-600 border-2 border-green-400 text-white"
                           : isSelected
-                            ? "bg-red-600 border-2 border-red-400"
-                            : "bg-neutral-800 opacity-50"
-                        : "bg-neutral-800 hover:bg-neutral-700 border-2 border-neutral-700"
+                            ? "bg-red-600 border-2 border-red-400 text-white"
+                            : "bg-muted opacity-50 text-muted-foreground"
+                        : "bg-muted hover:bg-muted/80 border-2 border-border text-foreground shadow-sm"
                     }`}
                   >
                     {option}

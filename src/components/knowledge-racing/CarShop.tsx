@@ -23,13 +23,15 @@ export default function CarShop({ onBack }: Props) {
     <div className="max-w-7xl mx-auto py-12 px-4">
       <button
         onClick={onBack}
-        className="mb-8 text-gray-500 hover:text-white transition-colors flex items-center gap-2"
+        className="mb-8 text-muted-foreground hover:text-foreground transition-colors flex items-center gap-2 font-black uppercase tracking-widest text-xs"
       >
         ← Back
       </button>
 
       <div className="flex items-center justify-between mb-12">
-        <h2 className="text-4xl font-black">CAR SHOP</h2>
+        <h2 className="text-4xl font-black text-foreground italic tracking-tight">
+          CAR SHOP
+        </h2>
         <div className="bg-linear-to-r from-yellow-500 to-orange-500 text-black px-6 py-3 rounded-xl font-bold text-xl flex items-center gap-2">
           <span>💰</span>
           <span>{coins} Coins</span>
@@ -44,12 +46,12 @@ export default function CarShop({ onBack }: Props) {
           return (
             <div
               key={car.id}
-              className={`bg-neutral-900 rounded-3xl overflow-hidden border-2 transition-all duration-300 ${
+              className={`bg-card rounded-3xl overflow-hidden border-2 transition-all duration-300 shadow-lg ${
                 owned
                   ? "border-green-500"
                   : canAfford
-                  ? "border-neutral-800 hover:border-yellow-500"
-                  : "border-neutral-800 opacity-60"
+                    ? "border-border hover:border-yellow-500"
+                    : "border-border opacity-60"
               }`}
             >
               {/* Car Image */}
@@ -71,24 +73,34 @@ export default function CarShop({ onBack }: Props) {
 
               {/* Car Info */}
               <div className="p-6">
-                <h3 className="text-2xl font-bold mb-2">{car.name}</h3>
-                <p className="text-gray-400 text-sm mb-4">{car.description}</p>
+                <h3 className="text-2xl font-bold mb-2 text-foreground">
+                  {car.name}
+                </h3>
+                <p className="text-muted-foreground text-sm mb-4 font-medium">
+                  {car.description}
+                </p>
 
                 {/* Stats */}
-                <div className="grid grid-cols-2 gap-4 mb-4">
+                <div className="grid grid-cols-2 gap-4 mb-6">
                   <div>
-                    <div className="text-xs text-gray-500">Speed</div>
-                    <div className="font-bold">{car.speed}</div>
+                    <div className="text-xs text-muted-foreground/60 font-black uppercase tracking-widest">
+                      Speed
+                    </div>
+                    <div className="font-bold text-foreground">{car.speed}</div>
                   </div>
                   <div>
-                    <div className="text-xs text-gray-500">Acceleration</div>
-                    <div className="font-bold">{car.acceleration}</div>
+                    <div className="text-xs text-muted-foreground/60 font-black uppercase tracking-widest">
+                      Acceleration
+                    </div>
+                    <div className="font-bold text-foreground">
+                      {car.acceleration}
+                    </div>
                   </div>
                 </div>
 
                 {/* Purchase Button */}
                 {car.price === 0 ? (
-                  <div className="w-full py-3 rounded-xl bg-neutral-800 text-center font-bold text-gray-500">
+                  <div className="w-full py-3 rounded-xl bg-muted text-center font-black uppercase tracking-widest text-[10px] text-muted-foreground/60">
                     STARTER CAR
                   </div>
                 ) : owned ? (
@@ -98,13 +110,13 @@ export default function CarShop({ onBack }: Props) {
                 ) : canAfford ? (
                   <button
                     onClick={() => handlePurchase(car.id)}
-                    className="w-full py-3 rounded-xl bg-linear-to-r from-yellow-500 to-orange-500 hover:from-yellow-400 hover:to-orange-400 text-black font-bold transition-colors"
+                    className="w-full py-3 rounded-xl bg-linear-to-r from-yellow-500 to-orange-500 hover:from-yellow-400 hover:to-orange-400 text-black font-black uppercase tracking-widest transition-colors shadow-lg"
                   >
                     BUY FOR {car.price} 💰
                   </button>
                 ) : (
-                  <div className="w-full py-3 rounded-xl bg-neutral-800 text-center font-bold text-gray-600">
-                    {car.price} 💰 (Not enough coins)
+                  <div className="w-full py-3 rounded-xl bg-muted text-center font-black uppercase tracking-widest text-[10px] text-muted-foreground/60">
+                    {car.price} 💰 (Need More Coins)
                   </div>
                 )}
               </div>

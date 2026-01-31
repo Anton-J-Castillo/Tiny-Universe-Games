@@ -11,6 +11,12 @@ interface Props {
   gameState: GameState;
   onEndGame: (winner: "Player" | "Opponent") => void;
   onQuit: () => void;
+  isOnline?: boolean;
+  rematchRequestedBy?: string | null;
+  userId?: string;
+  requestRematch?: () => void;
+  acceptRematch?: () => void;
+  declineRematch?: () => void;
 }
 
 interface EntityStats {
@@ -20,7 +26,17 @@ interface EntityStats {
   maxStamina: number;
 }
 
-export default function CombatSystem({ gameState, onEndGame, onQuit }: Props) {
+export default function CombatSystem({
+  gameState,
+  onEndGame,
+  onQuit,
+  isOnline,
+  rematchRequestedBy,
+  userId,
+  requestRematch,
+  acceptRematch,
+  declineRematch,
+}: Props) {
   const [player, setPlayer] = useState<EntityStats>({
     hp: gameState.character === "Warrior" ? 120 : 80,
     maxHp: gameState.character === "Warrior" ? 120 : 80,
@@ -343,16 +359,63 @@ export default function CombatSystem({ gameState, onEndGame, onQuit }: Props) {
       {/* Interaction Area */}
       <div className="bg-neutral-900 p-8 rounded-t-[40px] border-t-2 border-neutral-800 shadow-2xl min-h-[300px] flex flex-col items-center justify-center">
         {gameState.isGameOver ? (
-          <div className="text-center">
-            <h3 className="text-5xl font-black mb-6 text-white">
+          <div className="text-center flex flex-col items-center gap-8">
+            <h3 className="text-5xl sm:text-7xl font-black mb-2 text-white italic tracking-tighter">
               {gameState.winner === "Player" ? "VICTORY!" : "DEFEAT..."}
             </h3>
-            <button
-              onClick={onQuit}
-              className="px-12 py-4 bg-white text-black font-black text-xl rounded-2xl hover:bg-gray-200 transition-all"
-            >
-              RETURN TO HUB
-            </button>
+
+            <div className="flex flex-col sm:flex-row gap-4 w-full max-w-2xl justify-center">
+              {isOnline ? (
+                <>
+                  {rematchRequestedBy && rematchRequestedBy !== userId ? (
+                    <div className="flex flex-col gap-4 bg-nexus-cyan/10 p-6 rounded-2xl border border-nexus-cyan/20 w-full">
+                      <p className="text-nexus-cyan font-black uppercase tracking-widest text-sm">
+                        Opponent Requests Duel
+                      </p>
+                      <div className="flex gap-4">
+                        <button
+                          onClick={acceptRematch}
+                          className="flex-1 px-8 py-3 bg-nexus-cyan text-black font-black italic rounded-xl hover:scale-105 active:scale-95 transition-all uppercase tracking-widest text-sm"
+                        >
+                          Accept
+                        </button>
+                        <button
+                          onClick={declineRematch}
+                          className="flex-1 px-8 py-3 bg-red-500/10 border border-red-500 text-red-500 font-black italic rounded-xl hover:bg-red-500/20 transition-all uppercase tracking-widest text-sm"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  ) : rematchRequestedBy === userId ? (
+                    <div className="px-12 py-5 bg-muted/20 text-muted-foreground font-black italic rounded-2xl animate-pulse uppercase tracking-widest text-lg sm:text-xl text-center border border-border/50 w-full">
+                      Waiting for Rival...
+                    </div>
+                  ) : (
+                    <button
+                      onClick={requestRematch}
+                      className="px-12 py-5 bg-nexus-purple text-white font-black uppercase tracking-widest rounded-full hover:scale-105 transition-all shadow-xl"
+                    >
+                      REQUEST REMATCH
+                    </button>
+                  )}
+                </>
+              ) : (
+                <button
+                  onClick={() => window.location.reload()}
+                  className="px-12 py-4 bg-nexus-cyan text-black font-black text-xl rounded-2xl hover:bg-white transition-all uppercase tracking-widest"
+                >
+                  BATTLE AGAIN
+                </button>
+              )}
+
+              <button
+                onClick={onQuit}
+                className="px-12 py-4 bg-muted/10 border border-border text-foreground font-black text-xl rounded-2xl hover:bg-muted transition-all uppercase tracking-widest"
+              >
+                RETURN TO HUB
+              </button>
+            </div>
           </div>
         ) : turn === "Player" ? (
           !currentProblem ? (

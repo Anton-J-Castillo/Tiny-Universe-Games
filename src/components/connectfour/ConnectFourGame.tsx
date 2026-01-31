@@ -20,6 +20,8 @@ interface ConnectFourRoomState extends Record<string, unknown> {
   currentPlayer: PlayerColor;
   winner: PlayerColor | "Draw" | null;
   scores: Record<string, number>;
+  rematch_requested_by?: string | null;
+  rematch_accepted_by?: string | null;
 }
 
 import { getPersistentGuestId } from "@/lib/multiplayer/identity";
@@ -52,8 +54,12 @@ export default function ConnectFourGame() {
     room: dbRoom,
     players: dbPlayers,
     findOrCreateMatch,
+    updateRoom,
     updateRoomState,
     updateRoomStatus,
+    requestRematch,
+    acceptRematch,
+    declineRematch,
   } = useSupabaseGame<ConnectFourRoomState, Record<string, unknown>>(
     "connectfour",
     userId,
@@ -110,6 +116,58 @@ export default function ConnectFourGame() {
       });
     }
   }, [dbRoom, mode, userId, dbPlayers, updateRoomState]);
+
+  // --- Rematch Logic (Host Only) ---
+  useEffect(() => {
+    const handleRematchTransition = async () => {
+      const remitReq = dbRoom?.state?.rematch_requested_by;
+      const remitAcc = dbRoom?.state?.rematch_accepted_by;
+
+      if (
+        dbRoom &&
+        remitAcc &&
+        dbRoom.host_id === userId &&
+        mode === "ONLINE" &&
+        remitAcc !== remitReq
+      ) {
+        console.log("[ConnectFourGame] Rematch transition triggered by host:", {
+          requestedBy: remitReq,
+          acceptedBy: remitAcc,
+        });
+
+        const prevWinner = dbRoom.state?.winner;
+        const currentScores = dbRoom.state?.scores || {};
+        const newScores = { ...currentScores };
+
+        // Award points if there was a winner
+        if (prevWinner === "R") {
+          const redPlayer = dbPlayers.find((p) => p.is_host)?.user_id;
+          if (redPlayer) newScores[redPlayer] = (newScores[redPlayer] || 0) + 1;
+        } else if (prevWinner === "Y") {
+          const yellowPlayer = dbPlayers.find((p) => !p.is_host)?.user_id;
+          if (yellowPlayer)
+            newScores[yellowPlayer] = (newScores[yellowPlayer] || 0) + 1;
+        }
+
+        await updateRoom({
+          status: "PLAYING" as const,
+          state: {
+            ...(dbRoom.state as Record<string, unknown>),
+            board: createEmptyBoard(),
+            currentPlayer: "R",
+            winner: null,
+            scores: newScores,
+            rematch_requested_by: null,
+            rematch_accepted_by: null,
+          } as Partial<ConnectFourRoomState>,
+        });
+      }
+    };
+
+    if (dbRoom?.state?.rematch_accepted_by && dbRoom.host_id === userId) {
+      handleRematchTransition();
+    }
+  }, [dbRoom, mode, dbPlayers, userId, updateRoom]);
 
   const handleMove = useCallback(
     (col: number) => {
@@ -169,7 +227,7 @@ export default function ConnectFourGame() {
 
   if (!mode) {
     return (
-      <div className="flex flex-col items-center gap-12 py-20 bg-nexus-dark min-h-[85vh]">
+      <div className="flex flex-col items-center gap-12 py-20 bg-background min-h-[85vh]">
         <motion.h1
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -178,14 +236,14 @@ export default function ConnectFourGame() {
           CONNECT FOUR
         </motion.h1>
 
-        <div className="flex gap-12">
+        <div className="flex flex-col sm:flex-row gap-8 sm:gap-12">
           <button
             onClick={() => setMode("CPU")}
-            className="group relative px-20 py-12 bg-card border-4 border-kid-blue rounded-[3rem] hover:scale-[1.02] transition-all font-black text-4xl italic text-kid-blue overflow-hidden shadow-xl"
+            className="group relative px-12 sm:px-20 py-8 sm:py-12 bg-card border-4 border-kid-blue rounded-[3rem] hover:scale-[1.02] transition-all font-black text-3xl sm:text-4xl italic text-kid-blue overflow-hidden shadow-xl"
           >
             <div className="absolute inset-0 bg-linear-to-tr from-nexus-cyan/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <div className="relative z-10">VS CPU</div>
-            <div className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mt-2 relative z-10">
+            <div className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-widest mt-2 relative z-10">
               Strategic Training
             </div>
           </button>
@@ -195,11 +253,11 @@ export default function ConnectFourGame() {
               setInternalSearching(true);
               findOrCreateMatch().then(() => setInternalSearching(false));
             }}
-            className="group relative px-20 py-12 bg-card border-4 border-kid-purple rounded-[3rem] hover:scale-[1.02] transition-all font-black text-4xl italic text-kid-purple overflow-hidden shadow-xl"
+            className="group relative px-12 sm:px-20 py-8 sm:py-12 bg-card border-4 border-kid-purple rounded-[3rem] hover:scale-[1.02] transition-all font-black text-3xl sm:text-4xl italic text-kid-purple overflow-hidden shadow-xl"
           >
             <div className="absolute inset-0 bg-linear-to-tr from-blue-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <div className="relative z-10">ONLINE</div>
-            <div className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mt-2 relative z-10">
+            <div className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-widest mt-2 relative z-10">
               Cross-Dimensional Battle
             </div>
           </button>
@@ -215,7 +273,7 @@ export default function ConnectFourGame() {
     localBoard[0].every((cell) => cell === null)
   ) {
     return (
-      <div className="flex flex-col items-center gap-12 py-20 bg-nexus-dark min-h-[85vh]">
+      <div className="flex flex-col items-center gap-12 py-20 bg-background min-h-[85vh]">
         <motion.h1
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -235,8 +293,8 @@ export default function ConnectFourGame() {
                 onClick={() => setDifficulty(d)}
                 className={`py-6 rounded-2xl border-2 font-black text-sm uppercase tracking-widest transition-all ${
                   difficulty === d
-                    ? "bg-white text-black border-white shadow-2xl scale-105"
-                    : "bg-white/5 border-white/5 text-gray-500 hover:border-white/20 hover:text-gray-300"
+                    ? "bg-foreground text-background border-foreground shadow-2xl scale-105"
+                    : "bg-muted/10 border-border text-muted-foreground hover:border-foreground/20 hover:text-foreground"
                 }`}
               >
                 {d}
@@ -247,7 +305,7 @@ export default function ConnectFourGame() {
           <div className="flex gap-4 relative z-10">
             <button
               onClick={() => setMode(null)}
-              className="flex-1 py-4 bg-white/5 rounded-2xl border border-white/10 font-black uppercase tracking-widest text-sm hover:bg-white/10 transition-all"
+              className="flex-1 py-4 bg-muted/20 rounded-2xl border border-border font-black uppercase tracking-widest text-sm hover:bg-muted/30 transition-all text-foreground"
             >
               Back
             </button>
@@ -269,7 +327,7 @@ export default function ConnectFourGame() {
         </h2>
         <button
           onClick={() => setMode(null)}
-          className="text-gray-500 hover:text-white uppercase font-black tracking-widest text-sm z-10"
+          className="text-muted-foreground hover:text-foreground uppercase font-black tracking-widest text-sm z-10 underline underline-offset-8 decoration-foreground/20"
         >
           Cancel Sequence
         </button>
@@ -283,7 +341,7 @@ export default function ConnectFourGame() {
         <div className="absolute inset-0 bg-linear-to-r from-red-500/10 via-transparent to-yellow-500/10 pointer-events-none" />
         <button
           onClick={() => setMode(null)}
-          className="text-gray-500 hover:text-white font-black text-[8px] sm:text-[10px] uppercase italic tracking-widest z-10 transition-colors self-start sm:self-auto"
+          className="text-muted-foreground hover:text-foreground font-black text-[8px] sm:text-[10px] uppercase italic tracking-widest z-10 transition-colors self-start sm:self-auto"
         >
           ← EXIT SESSION
         </button>
@@ -291,10 +349,10 @@ export default function ConnectFourGame() {
         <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-16 z-10 w-full sm:w-auto">
           {/* My Info */}
           <div className="flex flex-col items-center">
-            <span className="text-[8px] sm:text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1 italic">
+            <span className="text-[8px] sm:text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-1 italic">
               {mySymbol === "R" ? "Red" : "Yellow"} (You)
             </span>
-            <span className="text-xs sm:text-sm font-bold text-white truncate max-w-[100px] sm:max-w-[150px]">
+            <span className="text-xs sm:text-sm font-bold text-foreground truncate max-w-[100px] sm:max-w-[150px]">
               {username}
             </span>
             <span className="text-2xl sm:text-3xl font-black italic text-red-500 mt-1">
@@ -303,9 +361,9 @@ export default function ConnectFourGame() {
           </div>
 
           <div className="flex items-center gap-4 sm:gap-8">
-            <div className="h-8 sm:h-12 w-px bg-white/10" />
+            <div className="h-8 sm:h-12 w-px bg-border" />
             <div className="flex flex-col items-center">
-              <span className="text-[8px] sm:text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1">
+              <span className="text-[8px] sm:text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-1">
                 CURRENT TURN
               </span>
               <div
@@ -314,24 +372,24 @@ export default function ConnectFourGame() {
                 {currentPlayer === "R" ? "RED'S TURN" : "YELLOW'S TURN"}
               </div>
             </div>
-            <div className="h-8 sm:h-12 w-px bg-white/10" />
+            <div className="h-8 sm:h-12 w-px bg-border" />
           </div>
 
           {/* Opponent Info */}
           <div className="flex flex-col items-center text-center sm:text-right">
-            <span className="text-[8px] sm:text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1 italic opacity-50">
+            <span className="text-[8px] sm:text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-1 italic opacity-50">
               {mySymbol === "R" ? "Yellow" : "Red"}
             </span>
-            <span className="text-xs sm:text-sm font-bold text-gray-400 truncate max-w-[100px] sm:max-w-[150px]">
+            <span className="text-xs sm:text-sm font-bold text-muted-foreground truncate max-w-[100px] sm:max-w-[150px]">
               {opponent?.username || (mode === "CPU" ? "CPU" : "Searching...")}
             </span>
-            <span className="text-2xl sm:text-3xl font-black italic text-white/20 mt-1">
+            <span className="text-2xl sm:text-3xl font-black italic text-foreground/20 mt-1">
               {opponent ? dbRoom?.state?.scores?.[opponent.user_id] || 0 : "-"}
             </span>
           </div>
         </div>
 
-        <div className="text-white/10 font-black italic uppercase text-[8px] sm:text-xs z-10 self-end sm:self-auto">
+        <div className="text-foreground/10 font-black italic uppercase text-[8px] sm:text-xs z-10 self-end sm:self-auto">
           Room: {dbRoom?.code || "Local"}
         </div>
       </div>
@@ -362,20 +420,71 @@ export default function ConnectFourGame() {
               animate={{ scale: 1, y: 0 }}
               className="text-center"
             >
-              <h2 className="text-[12rem] font-black italic mb-4 uppercase tracking-tighter leading-none bg-linear-to-b from-white to-white/20 bg-clip-text text-transparent drop-shadow-4xl">
+              <h2 className="text-[6rem] sm:text-[12rem] font-black italic mb-4 uppercase tracking-tighter leading-none bg-linear-to-b from-foreground to-foreground/20 bg-clip-text text-transparent drop-shadow-4xl">
                 {winner === "Draw"
                   ? "GRIDLOCKED"
                   : `${winner === "R" ? "RED" : "YELLOW"} REIGNS`}
               </h2>
-              <p className="text-3xl font-bold text-gray-500 uppercase tracking-[0.5em] mb-12 italic">
+              <p className="text-xl sm:text-3xl font-bold text-muted-foreground uppercase tracking-[0.2em] sm:tracking-[0.5em] mb-12 italic">
                 Multiverse Hierarchy Re-established
               </p>
-              <button
-                onClick={() => setMode(null)}
-                className="px-20 py-8 bg-white text-black font-black rounded-3xl hover:bg-nexus-cyan hover:text-white hover:scale-110 transition-all uppercase tracking-[0.2em] text-2xl shadow-4xl shadow-white/10 italic"
-              >
-                RETURN TO HQ
-              </button>
+              <div className="flex flex-col sm:flex-row gap-6 justify-center w-full max-w-2xl px-4">
+                {mode === "ONLINE" ? (
+                  <>
+                    {dbRoom?.state?.rematch_requested_by &&
+                    dbRoom.state.rematch_requested_by !== userId ? (
+                      <div className="flex flex-col gap-4 bg-nexus-cyan/10 p-8 rounded-3xl border border-nexus-cyan/20 w-full animate-in fade-in zoom-in duration-500">
+                        <p className="text-nexus-cyan font-black uppercase tracking-widest text-lg">
+                          Opponent Requests Rematch
+                        </p>
+                        <div className="flex gap-4">
+                          <button
+                            onClick={acceptRematch}
+                            className="flex-1 px-10 py-4 bg-nexus-cyan text-black font-black italic rounded-2xl hover:scale-105 active:scale-95 transition-all uppercase tracking-widest"
+                          >
+                            Accept
+                          </button>
+                          <button
+                            onClick={declineRematch}
+                            className="flex-1 px-10 py-4 bg-red-500/10 border border-red-500 text-red-500 font-black italic rounded-2xl hover:bg-red-500/20 transition-all uppercase tracking-widest"
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      </div>
+                    ) : dbRoom?.state?.rematch_requested_by === userId ? (
+                      <div className="px-12 py-8 bg-muted/20 text-muted-foreground font-black italic rounded-[2rem] animate-pulse uppercase tracking-[0.2em] text-2xl text-center border border-border/50 w-full">
+                        Waiting for Opponent...
+                      </div>
+                    ) : (
+                      <button
+                        onClick={requestRematch}
+                        className="px-20 py-8 bg-nexus-purple text-white font-black rounded-3xl hover:scale-110 transition-all uppercase tracking-[0.2em] text-2xl shadow-4xl shadow-purple-500/20 italic"
+                      >
+                        Play Again
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setLocalBoard(createEmptyBoard());
+                      setLocalWinner(null);
+                      setLocalTurn("R");
+                    }}
+                    className="px-20 py-8 bg-foreground text-background font-black rounded-3xl hover:bg-foreground/80 hover:scale-110 transition-all uppercase tracking-[0.2em] text-2xl shadow-4xl italic"
+                  >
+                    RE-DEPLOY
+                  </button>
+                )}
+
+                <button
+                  onClick={() => setMode(null)}
+                  className="px-20 py-8 bg-muted/10 border border-border text-foreground font-black rounded-3xl hover:bg-muted/20 hover:scale-110 transition-all uppercase tracking-[0.2em] text-2xl italic"
+                >
+                  RETURN TO HQ
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}

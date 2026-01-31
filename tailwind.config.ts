@@ -14,6 +14,7 @@ export default {
         nexus: {
           dark: "#050510", // Deep dark background
           violet: "#7c3aed", // Deep violet
+          purple: "#9974d0", // Nexus purple
           blue: "#2563eb", // Electric blue
           cyan: "#06b6d4", // Neon cyan
           accent: "#00f0ff", // Bright neon accent

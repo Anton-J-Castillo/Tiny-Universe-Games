@@ -30,10 +30,10 @@ export function ConnectFourBoard({
               return (
                 <div
                   key={`${rowIndex}-${colIndex}`}
-                  className="w-8 h-8 sm:w-12 sm:h-12 md:w-16 md:h-16 rounded-full bg-nexus-dark/80 border-2 border-white/5 flex items-center justify-center relative overflow-hidden shadow-inner"
+                  className="w-8 h-8 sm:w-12 sm:h-12 md:w-16 md:h-16 rounded-full bg-black/40 border-2 border-foreground/10 flex items-center justify-center relative overflow-hidden shadow-inner"
                 >
                   {/* Decorative slot shadow */}
-                  <div className="absolute inset-0 shadow-[inset_0_2px_4px_rgba(0,0,0,0.5)] rounded-full" />
+                  <div className="absolute inset-0 shadow-[inset_0_2px_4px_rgba(0,0,0,0.3)] rounded-full" />
 
                   {cell && (
                     <motion.div

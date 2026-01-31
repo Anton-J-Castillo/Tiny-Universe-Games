@@ -37,12 +37,12 @@ export default function DifficultySelection({ onSelect, onBack }: Props) {
     <div className="max-w-4xl mx-auto py-12 px-4">
       <button
         onClick={onBack}
-        className="mb-8 text-gray-400 hover:text-white transition-colors flex items-center gap-2"
+        className="mb-8 text-muted-foreground hover:text-foreground transition-colors flex items-center gap-2 font-black uppercase tracking-widest text-xs"
       >
         ← Back
       </button>
 
-      <h2 className="text-4xl font-black text-center mb-12 italic tracking-tight">
+      <h2 className="text-4xl font-black text-center mb-12 italic tracking-tight text-foreground">
         SELECT DIFFICULTY
       </h2>
 
@@ -51,18 +51,20 @@ export default function DifficultySelection({ onSelect, onBack }: Props) {
           <button
             key={diff.id}
             onClick={() => onSelect(diff.id)}
-            className={`flex flex-col text-left p-8 rounded-3xl border-2 bg-neutral-900 transition-all duration-300 transform hover:-translate-y-2 ${diff.color}`}
+            className={`flex flex-col text-left p-8 rounded-3xl border-2 bg-card shadow-lg transition-all duration-300 transform hover:-translate-y-2 ${diff.color}`}
           >
             <div className={`text-3xl font-black mb-4 ${diff.textColor}`}>
               {diff.name}
             </div>
-            <p className="text-gray-400 text-sm mb-6 flex-grow">
+            <p className="text-muted-foreground text-sm mb-6 grow font-medium">
               {diff.description}
             </p>
-            <div className="text-xs font-bold uppercase tracking-widest text-gray-500">
+            <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground/60">
               CPU Speed Range
             </div>
-            <div className="text-xl font-bold">{diff.speed}</div>
+            <div className="text-xl font-bold text-foreground">
+              {diff.speed}
+            </div>
           </button>
         ))}
       </div>

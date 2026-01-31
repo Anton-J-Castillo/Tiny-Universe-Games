@@ -29,12 +29,12 @@ export function TicTacToeBoard({
             disabled={disabled || value !== null}
             className={`
               relative flex items-center justify-center rounded-2xl aspect-square
-              bg-white/5 border border-white/10 text-4xl sm:text-5xl font-black
+              bg-muted/10 border border-border text-4xl sm:text-5xl font-black
               transition-all duration-300 group
-              ${!value && !disabled ? "hover:bg-white/10 cursor-pointer" : ""}
+              ${!value && !disabled ? "hover:bg-muted/20 cursor-pointer" : ""}
               ${
                 isWinningSquare
-                  ? "ring-4 ring-nexus-accent/50 bg-white/10 shadow-[0_0_20px_rgba(0,240,255,0.2)]"
+                  ? "ring-4 ring-nexus-accent/50 bg-foreground/10 shadow-[0_0_20px_rgba(0,240,255,0.2)]"
                   : ""
               }
             `}

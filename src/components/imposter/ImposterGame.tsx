@@ -5,6 +5,7 @@ import { useAuth } from "@/components/auth/AuthContext";
 import { useSupabaseGame } from "@/lib/multiplayer/useSupabaseGame";
 import { getPersistentGuestId } from "@/lib/multiplayer/identity";
 import { IMPOSTER_WORDS } from "./WordList";
+import { supabase } from "@/lib/supabase";
 
 type GamePhase =
   | "HUB"
@@ -26,6 +27,9 @@ interface ImposterRoomState extends Record<string, unknown> {
   votes?: Record<string, string>; // VoterID -> TargetID
   imposterGuess?: string;
   winner?: "CITIZENS" | "IMPOSTER";
+  scores?: Record<string, number>;
+  rematch_requested_by?: string | null;
+  rematch_accepted_by?: string | null;
 }
 
 export default function ImposterGame() {
@@ -46,6 +50,10 @@ export default function ImposterGame() {
     findOrCreateMatch,
     joinOrCreateRoom,
     updateRoomState,
+    leaveRoom,
+    requestRematch,
+    acceptRematch,
+    declineRematch,
   } = useSupabaseGame<ImposterRoomState, Record<string, unknown>, string>(
     "imposter",
     userId,
@@ -54,6 +62,11 @@ export default function ImposterGame() {
 
   const [internalSearching, setInternalSearching] = useState(false);
   const [localInput, setLocalInput] = useState("");
+
+  const handleExit = useCallback(async () => {
+    setInternalSearching(false);
+    await leaveRoom();
+  }, [leaveRoom]);
 
   // Derived
   const phase = room?.state?.phase || "HUB";
@@ -129,11 +142,14 @@ export default function ImposterGame() {
       timerStartedAt: Date.now(),
     });
 
+    // Set status to PLAYING so it doesn't show up in quick join
+    supabase.from("game_rooms").update({ status: "PLAYING" }).eq("id", room.id);
+
     // Auto move to speaking after 5 seconds of assigning
     setTimeout(() => {
       updateRoomState({ phase: "SPEAKING", timerStartedAt: Date.now() });
     }, 5000);
-  }, [isHost, players, updateRoomState]);
+  }, [isHost, players, updateRoomState, room]);
 
   const submitWord = useCallback(() => {
     if (!localInput.trim()) return;
@@ -191,6 +207,64 @@ export default function ImposterGame() {
     updateRoomState,
   ]);
 
+  // --- Rematch Logic (Host Only) ---
+  useEffect(() => {
+    const handleRematchTransition = async () => {
+      const remitReq = room?.state?.rematch_requested_by;
+      const remitAcc = room?.state?.rematch_accepted_by;
+
+      if (room && remitAcc && isHost && remitAcc !== remitReq) {
+        // Calculate new scores before starting new round
+        const currentScores = room.state?.scores || {};
+        const newScores = { ...currentScores };
+        if (room.state?.winner === "IMPOSTER" && room.state.imposterId) {
+          newScores[room.state.imposterId] =
+            (newScores[room.state.imposterId] || 0) + 1;
+        } else if (room.state?.winner === "CITIZENS") {
+          players.forEach((p) => {
+            if (p.user_id !== room.state.imposterId) {
+              newScores[p.user_id] = (newScores[p.user_id] || 0) + 1;
+            }
+          });
+        }
+
+        const randomWord =
+          IMPOSTER_WORDS[Math.floor(Math.random() * IMPOSTER_WORDS.length)];
+        const randomImposter =
+          players[Math.floor(Math.random() * players.length)].user_id;
+
+        await supabase
+          .from("game_rooms")
+          .update({
+            status: "PLAYING",
+            state: {
+              ...room.state,
+              phase: "ASSIGNING",
+              wordObj: randomWord,
+              imposterId: randomImposter,
+              words: {},
+              votes: {},
+              currentSpeakerIdx: 0,
+              timerStartedAt: Date.now(),
+              scores: newScores,
+              winner: null,
+              rematch_requested_by: null,
+              rematch_accepted_by: null,
+            },
+          })
+          .eq("id", room.id);
+
+        setTimeout(() => {
+          updateRoomState({ phase: "SPEAKING", timerStartedAt: Date.now() });
+        }, 5000);
+      }
+    };
+
+    if (room?.state?.rematch_accepted_by && isHost) {
+      handleRematchTransition();
+    }
+  }, [isHost, room, players, updateRoomState]);
+
   if (phase === "HUB") {
     return (
       <div className="flex flex-col items-center gap-12 py-24 bg-background min-h-[80vh]">
@@ -199,12 +273,12 @@ export default function ImposterGame() {
         </h1>
         <div className="flex flex-col md:flex-row gap-8 w-full max-w-4xl px-4">
           <button
-            onClick={() => {
+            onClick={async () => {
               const code = Math.random()
                 .toString(36)
                 .substring(2, 7)
                 .toUpperCase();
-              joinOrCreateRoom(code);
+              await joinOrCreateRoom(code);
             }}
             className="flex-1 group relative p-8 bg-card border-4 border-border rounded-[2rem] hover:scale-[1.02] transition-all overflow-hidden shadow-sm"
           >
@@ -228,7 +302,7 @@ export default function ImposterGame() {
               {internalSearching ? "SCANNING..." : "QUICK JOIN"}
             </div>
             <div className="text-xs font-bold text-muted-foreground uppercase tracking-widest text-center">
-              {onlineCount} Active Spies
+              {onlineCount} Spies Online
             </div>
           </button>
         </div>
@@ -282,7 +356,13 @@ export default function ImposterGame() {
   return (
     <div className="flex flex-col items-center gap-6 py-8 px-4 max-w-6xl mx-auto w-full min-h-screen">
       {/* Game Header */}
-      <div className="w-full bg-card p-6 rounded-3xl border-4 border-border flex justify-between items-center shadow-lg">
+      <div className="w-full bg-card p-6 rounded-3xl border-4 border-border flex justify-between items-center shadow-lg relative">
+        <button
+          onClick={handleExit}
+          className="absolute -top-12 left-0 text-muted-foreground hover:text-foreground font-black uppercase text-xs tracking-widest"
+        >
+          ← Abort Mission
+        </button>
         <div className="flex items-center gap-4">
           <div
             className={`w-3 h-3 rounded-full animate-pulse ${isImposter ? "bg-red-500" : "bg-green-500"}`}
@@ -483,21 +563,48 @@ export default function ImposterGame() {
               {room?.state?.wordObj?.word}
             </div>
           </div>
-          {isHost && (
+          <div className="flex flex-col sm:flex-row gap-4 relative z-10 w-full justify-center">
+            {room?.rematch_requested_by &&
+            room.rematch_requested_by !== userId ? (
+              <div className="flex flex-col gap-4 bg-red-500/10 p-6 rounded-2xl border border-red-500/20 w-full max-w-sm">
+                <p className="text-red-500 font-black uppercase tracking-widest text-sm">
+                  Opponent Requests Rematch
+                </p>
+                <div className="flex gap-4">
+                  <button
+                    onClick={acceptRematch}
+                    className="flex-1 px-8 py-3 bg-red-600 text-white font-black italic rounded-xl hover:scale-105 active:scale-95 transition-all uppercase tracking-widest text-sm"
+                  >
+                    Accept
+                  </button>
+                  <button
+                    onClick={declineRematch}
+                    className="flex-1 px-8 py-3 bg-white/5 border border-white/20 text-white font-black italic rounded-xl hover:bg-white/10 transition-all uppercase tracking-widest text-sm"
+                  >
+                    Decline
+                  </button>
+                </div>
+              </div>
+            ) : room?.rematch_requested_by === userId ? (
+              <div className="px-12 py-5 bg-muted/20 text-muted-foreground font-black italic rounded-2xl animate-pulse uppercase tracking-widest text-lg sm:text-xl text-center border border-border/50 w-full max-w-sm">
+                Waiting for Ops...
+              </div>
+            ) : (
+              <button
+                onClick={requestRematch}
+                className="px-12 py-5 bg-red-600 text-white font-black uppercase tracking-widest rounded-full hover:scale-105 transition-all shadow-xl"
+              >
+                REQUEST REMATCH
+              </button>
+            )}
+
             <button
-              onClick={() =>
-                updateRoomState({
-                  phase: "LOBBY",
-                  votes: {},
-                  words: {},
-                  imposterGuess: "",
-                })
-              }
-              className="mt-8 px-12 py-5 bg-white text-black font-black uppercase tracking-widest rounded-full hover:scale-105 transition-all shadow-xl relative z-10"
+              onClick={handleExit}
+              className="px-12 py-5 bg-foreground text-background font-black uppercase tracking-widest rounded-full hover:scale-105 transition-all shadow-xl"
             >
-              Return to HQ
+              Exit to Lobby
             </button>
-          )}
+          </div>
         </div>
       )}
     </div>

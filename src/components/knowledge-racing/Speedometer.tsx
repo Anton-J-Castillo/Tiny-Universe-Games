@@ -21,7 +21,7 @@ export default function Speedometer({
 
   return (
     <div className="fixed bottom-6 left-6 z-50">
-      <div className="bg-neutral-900/95 backdrop-blur-sm border-2 border-neutral-800 rounded-2xl p-4 shadow-2xl">
+      <div className="bg-card/95 backdrop-blur-sm border-2 border-border rounded-2xl p-4 shadow-2xl">
         {/* Speedometer Gauge */}
         <div className="relative w-32 h-32 mb-2">
           {/* Background Circle */}
@@ -32,7 +32,7 @@ export default function Speedometer({
               cy="50"
               r="45"
               fill="none"
-              stroke="#262626"
+              className="stroke-muted"
               strokeWidth="8"
             />
             {/* Speed arc */}
@@ -65,33 +65,41 @@ export default function Speedometer({
 
           {/* Speed Needle */}
           <div
-            className="absolute top-1/2 left-1/2 w-1 h-12 bg-white origin-bottom transition-transform duration-300"
+            className="absolute top-1/2 left-1/2 w-1 h-12 bg-foreground origin-bottom transition-transform duration-300"
             style={{
               transform: `translate(-50%, -100%) rotate(${rotation}deg)`,
             }}
           >
-            <div className="w-3 h-3 bg-white rounded-full absolute -top-1 left-1/2 -translate-x-1/2" />
+            <div className="w-3 h-3 bg-foreground rounded-full absolute -top-1 left-1/2 -translate-x-1/2" />
           </div>
 
           {/* Center Circle */}
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 bg-neutral-800 rounded-full border-2 border-white flex items-center justify-center">
-            <div className="text-xs font-bold">{Math.round(speed)}</div>
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 bg-card rounded-full border-2 border-foreground flex items-center justify-center">
+            <div className="text-xs font-black text-foreground">
+              {Math.round(speed)}
+            </div>
           </div>
         </div>
 
         {/* Stats */}
         <div className="space-y-1 text-center">
-          <div className="text-xs text-gray-400">MPH</div>
+          <div className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60">
+            MPH
+          </div>
           <div className="flex items-center justify-between gap-4 text-sm">
             <div>
-              <div className="text-xs text-gray-500">Position</div>
-              <div className="font-bold text-lg">
+              <div className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/40">
+                Position
+              </div>
+              <div className="font-bold text-lg text-foreground italic">
                 {position}/{totalPlayers}
               </div>
             </div>
             <div>
-              <div className="text-xs text-gray-500">Lap</div>
-              <div className="font-bold text-lg">
+              <div className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/40">
+                Lap
+              </div>
+              <div className="font-bold text-lg text-foreground italic">
                 {lap}/{totalLaps}
               </div>
             </div>
