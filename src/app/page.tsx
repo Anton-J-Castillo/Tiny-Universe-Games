@@ -19,6 +19,7 @@ export default function Home() {
     matharena: 0,
     racing: 0,
     infiltrator: 0,
+    imposter: 0,
   });
 
   useEffect(() => {
@@ -36,6 +37,7 @@ export default function Home() {
       { id: "global-presence:matharena", key: "matharena" },
       { id: "global-presence:knowledge-racing", key: "racing" },
       { id: "global-presence:infiltrator", key: "infiltrator" },
+      { id: "global-presence:imposter", key: "imposter" },
     ];
 
     const activeChannels = channels.map((c) => {
@@ -179,6 +181,16 @@ export default function Home() {
             onlineCount={presence.infiltrator}
             isComingSoon={false}
             instructionSlug="infiltrator"
+          />
+
+          <GameCard
+            title="Imposter"
+            description="One hint for the Imposter, one word for everyone else. Use clue associations to find the spy!"
+            href="/games/imposter"
+            gradient="bg-kid-orange"
+            image="/ImposterGameIcon.png"
+            onlineCount={presence.imposter}
+            instructionSlug="imposter"
           />
 
           <GameCard

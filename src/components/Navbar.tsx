@@ -113,7 +113,7 @@ export default function Navbar() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: "100%" }}
             transition={{ type: "spring", bounce: 0, duration: 0.3 }}
-            className="fixed inset-0 z-[60] bg-background md:hidden flex flex-col"
+            className="fixed inset-0 z-60 bg-background md:hidden flex flex-col"
           >
             {/* MOBILE HEADER */}
             <div className="flex h-16 items-center justify-between px-4 border-b-4 border-border bg-background">

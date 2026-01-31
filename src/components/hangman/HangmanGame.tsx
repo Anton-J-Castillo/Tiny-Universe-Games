@@ -65,7 +65,16 @@ export default function HangmanGame() {
   const isSolo = mode === "SOLO";
   const opponent = useMemo(() => {
     if (mode !== "ONLINE") return null;
-    return dbPlayers.find((p) => p.user_id !== userId) || null;
+    // Find the player that ISN'T me.
+    const other = dbPlayers.find((p) => p.user_id !== userId);
+    if (other) return other;
+
+    // Fallback: If we have 2 players but find failed (ID mismatch?), return the one that isn't at our index
+    if (dbPlayers.length === 2) {
+      const myIdx = dbPlayers.findIndex((p) => p.user_id === userId);
+      return dbPlayers[myIdx === 0 ? 1 : 0];
+    }
+    return null;
   }, [mode, dbPlayers, userId]);
 
   const currentWord = useMemo(
@@ -128,12 +137,17 @@ export default function HangmanGame() {
       !dbRoom.state?.makerId &&
       dbRoom.host_id === userId
     ) {
+      // Sort players to ensure Maker/Guesser assignment is consistent across renders
+      const sorted = [...dbPlayers].sort((a, b) =>
+        a.user_id.localeCompare(b.user_id),
+      );
+
       updateRoomState({
-        makerId: dbPlayers[0].user_id,
-        guesserId: dbPlayers[1].user_id,
+        makerId: sorted[0].user_id,
+        guesserId: sorted[1].user_id,
         scores: {
-          [dbPlayers[0].user_id]: 0,
-          [dbPlayers[1].user_id]: 0,
+          [sorted[0].user_id]: 0,
+          [sorted[1].user_id]: 0,
         },
         word: "",
         category: "",
@@ -310,7 +324,7 @@ export default function HangmanGame() {
 
         <button
           onClick={() => setMode(null)}
-          className="mt-8 px-8 py-3 bg-white/5 border border-white/10 text-gray-400 hover:text-white uppercase font-black tracking-widest rounded-xl transition-all hover:bg-red-500/10 hover:border-red-500/50 hover:text-red-500"
+          className="mt-8 px-8 py-3 bg-white/5 border border-white/10 text-gray-400 hover:text-white uppercase font-black tracking-widest rounded-xl transition-all hover:bg-red-500/10 hover:border-red-500/50"
         >
           Cancel Search
         </button>
