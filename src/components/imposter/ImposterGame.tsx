@@ -96,10 +96,25 @@ export default function ImposterGame() {
   }, [players]);
 
   const currentSpeaker = useMemo(() => {
-    if (phase !== "SPEAKING" || room?.state?.currentSpeakerIdx === undefined)
-      return null;
-    return sortedPlayers[room.state.currentSpeakerIdx];
-  }, [sortedPlayers, phase, room]);
+    const idx = room?.state?.currentSpeakerIdx;
+    if (idx === undefined) return null;
+    return sortedPlayers[idx];
+  }, [sortedPlayers, room]);
+
+  // AUTO-EXIT: Return to hub if room becomes underpopulated mid-game
+  useEffect(() => {
+    if (
+      room &&
+      !internalSearching &&
+      phase !== "HUB" &&
+      phase !== "LOBBY" &&
+      players.length < 2
+    ) {
+      console.log("[Imposter] Opponent left. Returning to hub.");
+      const timer = setTimeout(() => handleExit(), 0);
+      return () => clearTimeout(timer);
+    }
+  }, [room, internalSearching, phase, players.length, handleExit]);
 
   // Timer logic
   const [timeLeft, setTimeLeft] = useState(0);
@@ -152,20 +167,21 @@ export default function ImposterGame() {
   }, [isHost, players, updateRoomState, room]);
 
   const submitWord = useCallback(() => {
-    if (!localInput.trim()) return;
+    if (!localInput.trim() || !room?.state) return;
     updateRoomState({
-      words: { ...(room?.state?.words || {}), [userId]: localInput.trim() },
+      words: { ...(room.state.words || {}), [userId]: localInput.trim() },
     });
     setLocalInput("");
-  }, [localInput, userId, room?.state?.words, updateRoomState]);
+  }, [localInput, userId, room, updateRoomState]);
 
   const castVote = useCallback(
     (targetId: string) => {
+      if (!room?.state) return;
       updateRoomState({
-        votes: { ...(room?.state?.votes || {}), [userId]: targetId },
+        votes: { ...(room.state.votes || {}), [userId]: targetId },
       });
     },
-    [userId, room?.state?.votes, updateRoomState],
+    [userId, room, updateRoomState],
   );
 
   // Voting resolution

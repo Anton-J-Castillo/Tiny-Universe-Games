@@ -48,6 +48,7 @@ export default function TicTacToeGame() {
     room: dbRoom,
     players: dbPlayers,
     findOrCreateMatch,
+    updateRoom,
     updateRoomState,
     updateRoomStatus,
   } = useSupabaseGame<TicTacToeRoomState, Record<string, unknown>>(
@@ -62,8 +63,26 @@ export default function TicTacToeGame() {
   const phase = useMemo(() => {
     if (mode === "CPU") return "PLAYING";
     if (!dbRoom || internalSearching) return "SEARCHING";
+    // If room is already in PLAYING or FINISHED state, don't revert to SEARCHING
+    if (dbRoom.status === "PLAYING" || dbRoom.status === "FINISHED")
+      return "PLAYING";
     if (dbPlayers.length < 2) return "SEARCHING";
     return "PLAYING";
+  }, [mode, dbRoom, internalSearching, dbPlayers.length]);
+
+  // AUTO-EXIT: Return to hub if opponent leaves mid-game
+  useEffect(() => {
+    if (
+      mode === "ONLINE" &&
+      dbRoom &&
+      dbRoom.status === "PLAYING" &&
+      !internalSearching &&
+      dbPlayers.length < 2
+    ) {
+      console.log("[TicTacToe] Opponent left. Returning to hub.");
+      const timer = setTimeout(() => setMode(null), 0);
+      return () => clearTimeout(timer);
+    }
   }, [mode, dbRoom, internalSearching, dbPlayers.length]);
 
   const board = useMemo(() => {
@@ -93,16 +112,20 @@ export default function TicTacToeGame() {
     dbRoom &&
     mode === "ONLINE" &&
     dbPlayers.length === 2 &&
+    dbRoom.status === "LOBBY" &&
     !dbRoom.state?.board &&
     dbRoom.host_id === userId
   ) {
-    updateRoomState({
-      board: Array(9).fill(null),
-      isXNext: true,
-      winner: null,
-      scores: {
-        [dbPlayers[0].user_id]: 0,
-        [dbPlayers[1].user_id]: 0,
+    updateRoom({
+      status: "PLAYING",
+      state: {
+        board: Array(9).fill(null),
+        isXNext: true,
+        winner: null,
+        scores: {
+          [dbPlayers[0].user_id]: 0,
+          [dbPlayers[1].user_id]: 0,
+        },
       },
     });
   }

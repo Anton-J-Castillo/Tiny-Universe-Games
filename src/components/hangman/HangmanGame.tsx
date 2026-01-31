@@ -142,6 +142,22 @@ export default function HangmanGame() {
     return "PLAYING";
   }, [mode, dbRoom, internalSearching, dbPlayers.length, isMaker]);
 
+  // AUTO-EXIT: Return to lobby if opponent leaves mid-game
+  useEffect(() => {
+    if (
+      mode === "ONLINE" &&
+      dbRoom &&
+      !internalSearching &&
+      phase !== "CONNECTING" &&
+      phase !== "WAITING_OPPONENT" &&
+      dbPlayers.length < 2
+    ) {
+      console.log("[Hangman] Opponent left. Returning to lobby.");
+      const timer = setTimeout(() => handleExit(), 0);
+      return () => clearTimeout(timer);
+    }
+  }, [mode, dbRoom, internalSearching, phase, dbPlayers.length, handleExit]);
+
   // Initial Solo Word
   const startSoloMission = useCallback(() => {
     const { word, category } = getRandomWord();

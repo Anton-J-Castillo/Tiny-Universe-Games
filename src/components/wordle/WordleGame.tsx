@@ -260,7 +260,7 @@ export default function WordleGame() {
   }, [onKeyPress]);
 
   return (
-    <div className="flex flex-col lg:flex-row items-start justify-center gap-12 w-full max-w-6xl mx-auto py-8 text-foreground px-4 bg-background">
+    <div className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-12 w-full max-w-6xl mx-auto py-8 text-foreground px-4 bg-background">
       {/* Game Area */}
       <div className="flex flex-col items-center gap-8 w-full max-w-lg">
         {/* Mode Toggle */}
@@ -441,7 +441,7 @@ export default function WordleGame() {
                           ? "bg-yellow-500 shadow-[0_4px_0_rgb(161,98,7)]"
                           : keyState === "absent"
                             ? "bg-gray-800 text-gray-500 shadow-[0_4px_0_rgb(31,41,55)]"
-                            : "bg-white/10 hover:bg-white/20 shadow-[0_4px_0_rgba(255,255,255,0.05)]"
+                            : "bg-nexus-cyan/10 hover:bg-nexus-cyan/20 border border-nexus-cyan/30 text-nexus-cyan shadow-[0_4px_0_rgba(0,210,255,0.2)]"
                     }`}
                   >
                     {key}

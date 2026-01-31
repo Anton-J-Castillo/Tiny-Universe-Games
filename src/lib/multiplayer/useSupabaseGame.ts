@@ -224,11 +224,11 @@ export function useSupabaseGame<
             .from("game_players")
             .update({ last_seen_at: new Date().toISOString() })
             .match({ room_id: roomData!.id, user_id: userId });
-        }, 5000);
+        }, 3000); // Tightened: 5s -> 3s
 
         // 5. Inactivity Check & Host Migration (Run by all players to detect dead host)
         inactivityCheckIntervalRef.current = setInterval(async () => {
-          const fifteenSecondsAgo = new Date(Date.now() - 15000).toISOString();
+          const tenSecondsAgo = new Date(Date.now() - 10000).toISOString(); // Tightened: 15s -> 10s
 
           // Get latest room and players to check for host health
           const { data: dbRoom } = await supabase
@@ -244,7 +244,7 @@ export function useSupabaseGame<
             .from("game_players")
             .delete()
             .eq("room_id", roomData!.id)
-            .lt("last_seen_at", fifteenSecondsAgo)
+            .lt("last_seen_at", tenSecondsAgo) // Use tightened threshold
             .neq("user_id", userId);
 
           // Refresh players list count to see if room is empty
@@ -267,13 +267,13 @@ export function useSupabaseGame<
             .match({ room_id: roomData!.id, user_id: dbRoom.host_id })
             .single();
 
-          if (!hostPlayer || hostPlayer.last_seen_at < fifteenSecondsAgo) {
+          if (!hostPlayer || hostPlayer.last_seen_at < tenSecondsAgo) {
             // Find oldest active player to be new host
             const { data: playersList } = await supabase
               .from("game_players")
               .select("user_id")
               .eq("room_id", roomData!.id)
-              .gt("last_seen_at", fifteenSecondsAgo)
+              .gt("last_seen_at", tenSecondsAgo) // Use tightened threshold
               .order("last_seen_at", { ascending: true })
               .limit(1);
 
@@ -513,7 +513,7 @@ export function useSupabaseGame<
 
   const findOrCreateMatch = useCallback(async () => {
     try {
-      const tenSecondsAgo = () => new Date(Date.now() - 10000).toISOString();
+      const activeThreshold = () => new Date(Date.now() - 7000).toISOString(); // Tightened: 10s -> 7s
 
       const searchLobbies = async () => {
         const { data: lobbies } = await supabase
@@ -534,7 +534,7 @@ export function useSupabaseGame<
             .match({ room_id: lobby.id, user_id: lobby.host_id })
             .single();
 
-          if (!hostCheck || hostCheck.last_seen_at < tenSecondsAgo()) {
+          if (!hostCheck || hostCheck.last_seen_at < activeThreshold()) {
             continue; // Skip rooms with dead hosts for matchmaking
           }
 
@@ -542,7 +542,7 @@ export function useSupabaseGame<
             .from("game_players")
             .select("*", { count: "exact", head: true })
             .eq("room_id", lobby.id)
-            .gt("last_seen_at", tenSecondsAgo())
+            .gt("last_seen_at", activeThreshold())
             .neq("user_id", userId);
 
           // Join if room has < 2 players (and isn't the one we might be staying in)

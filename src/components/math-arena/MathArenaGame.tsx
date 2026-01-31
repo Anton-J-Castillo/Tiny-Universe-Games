@@ -51,6 +51,7 @@ export default function MathArenaGame() {
 
   const {
     room: dbRoom,
+    players,
     onlineCount,
     findOrCreateMatch,
     updateRoom,
@@ -74,6 +75,26 @@ export default function MathArenaGame() {
       setPhase("CHARACTER");
     }
   }, [isOnline, dbRoom, phase]);
+
+  // AUTO-EXIT: Return to hub if opponent leaves mid-game
+  React.useEffect(() => {
+    if (
+      isOnline &&
+      dbRoom &&
+      !internalSearching &&
+      phase !== "HUB" &&
+      phase !== "DIFFICULTY" &&
+      players.length < 2
+    ) {
+      console.log("[MathArena] Opponent left. Returning to hub.");
+      const timer = setTimeout(() => {
+        leaveRoom();
+        setIsOnline(false);
+        setPhase("HUB");
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [isOnline, dbRoom, internalSearching, phase, leaveRoom, players.length]);
 
   // Sync state from DB
   const gameState = useMemo<GameState>(() => {
