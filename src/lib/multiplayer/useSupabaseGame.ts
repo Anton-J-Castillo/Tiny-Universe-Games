@@ -216,24 +216,36 @@ export function useSupabaseGame<
     [gameType, userId, username],
   );
 
-  const updateRoomState = useCallback(
-    async (newState: Partial<T>) => {
+  const updateRoom = useCallback(
+    async (updates: { status?: S; state?: Partial<T> }) => {
       if (!room) return;
+      const finalUpdates: { status?: S; state?: T } = {};
+      if (updates.status) finalUpdates.status = updates.status;
+      if (updates.state) {
+        finalUpdates.state = { ...room.state, ...updates.state };
+      }
+
       const { error: updateError } = await supabase
         .from("game_rooms")
-        .update({ state: { ...room.state, ...newState } })
+        .update(finalUpdates)
         .eq("id", room.id);
       if (updateError) setError(updateError.message);
     },
     [room],
   );
 
+  const updateRoomState = useCallback(
+    async (newState: Partial<T>) => {
+      await updateRoom({ state: newState });
+    },
+    [updateRoom],
+  );
+
   const updateRoomStatus = useCallback(
     async (status: S) => {
-      if (!room) return;
-      await supabase.from("game_rooms").update({ status }).eq("id", room.id);
+      await updateRoom({ status });
     },
-    [room],
+    [updateRoom],
   );
 
   const setReady = useCallback(
@@ -380,6 +392,7 @@ export function useSupabaseGame<
     joinOrCreateRoom,
     findOrCreateMatch,
     leaveRoom,
+    updateRoom,
     updateRoomState,
     updateRoomStatus,
     setReady,

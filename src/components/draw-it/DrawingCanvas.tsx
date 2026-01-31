@@ -53,6 +53,7 @@ export default function DrawingCanvas({
   const currentPath = useRef<Point[]>([]);
 
   // History for undo/redo
+  const MAX_HISTORY = 50;
   const [history, setHistory] = useState<ImageData[]>([]);
   const [historyStep, setHistoryStep] = useState(-1);
   const historyStepRef = useRef(-1);
@@ -96,18 +97,28 @@ export default function DrawingCanvas({
     const newState = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
     setHistory((prev) => {
-      // Discard redo stack if drawing something new
-      const newHistory = prev.slice(0, historyStepRef.current + 1);
-      // Limit history to 30 steps but ALWAYS keep history[0] (blank state)
-      // If we go over limit, remove the oldest "real" stroke (index 1)
-      if (newHistory.length >= 31) {
-        return [newHistory[0], ...newHistory.slice(2), newState];
+      // 1. Strictly discard redo stack (anything ahead of our current step)
+      const currentStack = prev.slice(0, historyStepRef.current + 1);
+
+      // 2. Add the new state
+      const nextHistory = [...currentStack, newState];
+
+      // 3. Handle capacity limits (MAX_HISTORY)
+      // We always preserve history[0] as our blank state anchor
+      if (nextHistory.length > MAX_HISTORY) {
+        // Keep Blank (0), drop oldest "real" stroke (1), keep rest + new
+        return [nextHistory[0], ...nextHistory.slice(2)];
       }
-      return [...newHistory, newState];
+      return nextHistory;
     });
 
+    // Determine next step (index in the new array)
+    // If we were at limit, index stays at MAX_HISTORY - 1. Otherwise increment.
     const nextStep =
-      historyStepRef.current < 29 ? historyStepRef.current + 1 : 29;
+      historyStepRef.current < MAX_HISTORY - 1
+        ? historyStepRef.current + 1
+        : MAX_HISTORY - 1;
+
     historyStepRef.current = nextStep;
     setHistoryStep(nextStep);
 
@@ -276,8 +287,12 @@ export default function DrawingCanvas({
 
         // CRITICAL SYNC: Update history so subsequent undo actions work if they become drawer
         const newState = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        // We set history to [currentBlank, lastSnapshot] to keep it simple but functional
-        setHistory((prev) => [prev[0] || newState, newState]);
+
+        setHistory((prev) => {
+          // If we have a blank state anchor, keep it. Otherwise use newState as anchor (rare)
+          const anchor = prev[0] || newState;
+          return [anchor, newState];
+        });
         setHistoryStep(1);
         historyStepRef.current = 1;
       };
@@ -285,24 +300,24 @@ export default function DrawingCanvas({
     }
   }, [remoteSnapshot, isDrawer]);
 
-  // BFS Flood Fill implementation
+  // DFS Flood Fill implementation (optimized with pop for O(1))
   const performFloodFill = useCallback(
-    (startX: number, startY: number, colorHex: string) => {
+    (startX: number, startY: number, colorHex: string): boolean => {
       const canvas = canvasRef.current;
       const ctx = contextRef.current;
-      if (!canvas || !ctx) return;
+      if (!canvas || !ctx) return false;
 
       const width = canvas.width;
       const height = canvas.height;
 
-      // Get target color
+      // Get target color RGBA
       const tempDiv = document.createElement("div");
       tempDiv.style.color = colorHex;
       document.body.appendChild(tempDiv);
       const computedColor = window.getComputedStyle(tempDiv).color;
       document.body.removeChild(tempDiv);
       const match = computedColor.match(/\d+/g);
-      if (!match) return;
+      if (!match) return false;
       const [fr, fg, fb] = match.map(Number);
       const fa = 255;
 
@@ -317,42 +332,80 @@ export default function DrawingCanvas({
       const sb = data[startIdx + 2];
       const sa = data[startIdx + 3];
 
-      if (sr === fr && sg === fg && sb === fb && sa === fa) return;
+      // If starting pixel already matches target (within tight tolerance), skip to avoid infinite loops
+      if (
+        Math.abs(sr - fr) < 2 &&
+        Math.abs(sg - fg) < 2 &&
+        Math.abs(sb - fb) < 2 &&
+        Math.abs(sa - fa) < 2
+      ) {
+        return false;
+      }
 
-      // Anti-leak: Only fill if starting pixel is "light" (background)
-      if (sr < 220 || sg < 220 || sb < 220) return;
-
-      const queue: [number, number][] = [[startX, startY]];
+      const stack: [number, number][] = [[startX, startY]];
+      // 0 = Unvisited, 1 = Checked Not Painted, 2 = To Paint, 3 = Background/Checked
       const visited = new Uint8Array(width * height);
 
-      while (queue.length > 0) {
-        const [x, y] = queue.shift()!;
-        const idx = getPixelIdx(x, y);
+      let touchedTop = false;
+      let touchedBottom = false;
+      let touchedLeft = false;
+      let touchedRight = false;
 
-        if (visited[y * width + x]) continue;
-        visited[y * width + x] = 1;
+      while (stack.length > 0) {
+        const coord = stack.pop()!;
+        const x = coord[0];
+        const y = coord[1];
+        const pixelIndex = y * width + x;
+
+        if (visited[pixelIndex] > 0) continue;
+
+        const idx = pixelIndex * 4;
 
         if (
-          // Match with TIGHTER tolerance (approx 3-5% variance) to prevent leaks but handle aliasing
-          Math.abs(data[idx] - sr) < 15 &&
-          Math.abs(data[idx + 1] - sg) < 15 &&
-          Math.abs(data[idx + 2] - sb) < 15 &&
-          Math.abs(data[idx + 3] - sa) < 15
+          // Use tighter tolerance to prevent leaks into background while still matching original color
+          Math.abs(data[idx] - sr) < 10 &&
+          Math.abs(data[idx + 1] - sg) < 10 &&
+          Math.abs(data[idx + 2] - sb) < 10 &&
+          Math.abs(data[idx + 3] - sa) < 10
         ) {
+          visited[pixelIndex] = 2; // Mark as "To Paint"
+
+          // Check boundaries
+          if (x === 0) touchedLeft = true;
+          if (x === width - 1) touchedRight = true;
+          if (y === 0) touchedTop = true;
+          if (y === height - 1) touchedBottom = true;
+
+          // Abort if filling effectively the whole background (touches all 4 edges)
+          if (touchedLeft && touchedRight && touchedTop && touchedBottom) {
+            console.warn("Flood fill aborted: Touched all canvas boundaries.");
+            return false;
+          }
+
+          if (x > 0) stack.push([x - 1, y]);
+          if (x < width - 1) stack.push([x + 1, y]);
+          if (y > 0) stack.push([x, y - 1]);
+          if (y < height - 1) stack.push([x, y + 1]);
+        } else {
+          visited[pixelIndex] = 1; // Mark as "Checked"
+        }
+      }
+
+      // Apply the fill
+      for (let i = 0; i < width * height; i++) {
+        if (visited[i] === 2) {
+          const idx = i * 4;
           data[idx] = fr;
           data[idx + 1] = fg;
           data[idx + 2] = fb;
           data[idx + 3] = fa;
-
-          if (x > 0) queue.push([x - 1, y]);
-          if (x < width - 1) queue.push([x + 1, y]);
-          if (y > 0) queue.push([x, y - 1]);
-          if (y < height - 1) queue.push([x, y + 1]);
         }
       }
 
       ctx.putImageData(imageData, 0, 0);
       saveHistory();
+
+      return true;
     },
     [saveHistory],
   );
@@ -429,14 +482,20 @@ export default function DrawingCanvas({
     const pos = getPos(e);
 
     if (tool === "bucket") {
-      performFloodFill(Math.floor(pos.x), Math.floor(pos.y), color);
-      onDraw?.({
-        points: [{ x: pos.x, y: pos.y }],
-        color: color,
-        width: 0,
-        tool: "bucket",
-        timestamp: Date.now(),
-      });
+      const success = performFloodFill(
+        Math.floor(pos.x),
+        Math.floor(pos.y),
+        color,
+      );
+      if (success) {
+        onDraw?.({
+          points: [{ x: pos.x, y: pos.y }],
+          color: color,
+          width: 0,
+          tool: "bucket",
+          timestamp: Date.now(),
+        });
+      }
       return;
     }
 
@@ -516,11 +575,22 @@ export default function DrawingCanvas({
                       canvasRef.current.width,
                       canvasRef.current.height,
                     );
+
+                    // Capture a DEFINITIVE blank state for the new history
+                    const blankState = ctx.getImageData(
+                      0,
+                      0,
+                      canvasRef.current.width,
+                      canvasRef.current.height,
+                    );
+
                     onClear?.(getCompressedSnapshot());
-                    // Reset to initial blank state
-                    setHistory([history[0]]);
+
+                    // Reset to this fresh blank state
+                    setHistory([blankState]);
                     setHistoryStep(0);
                     historyStepRef.current = 0;
+
                     if (onSnapshot) {
                       onSnapshot(getCompressedSnapshot());
                     }

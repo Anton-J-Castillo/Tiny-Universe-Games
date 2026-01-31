@@ -151,6 +151,7 @@ export default function DrawItGame() {
     onlineCount,
     findOrCreateMatch,
     joinOrCreateRoom,
+    updateRoom,
     updateRoomState,
     updateRoomStatus,
   } = useSupabaseGame<DrawItRoomState, Record<string, unknown>, string>(
@@ -249,6 +250,7 @@ export default function DrawItGame() {
   }, [dbPlayers, dbRoom?.state?.scores, dbRoom?.status, userId]);
 
   const [timeLeft, setTimeLeft] = useState(60);
+  const intermissionTriggeredRef = React.useRef<number | null>(null);
 
   // Synced Round Timer
   React.useEffect(() => {
@@ -259,9 +261,13 @@ export default function DrawItGame() {
       const remaining = Math.max(0, 60 - elapsed);
       setTimeLeft(remaining);
 
-      if (remaining === 0 && dbRoom?.host_id === userId) {
-        // Auto-cycle round if timer expires (Host only triggers)
-        await updateRoomStatus("INTERMISSION");
+      if (
+        remaining === 0 &&
+        dbRoom?.host_id === userId &&
+        intermissionTriggeredRef.current !== dbRoom?.state?.round
+      ) {
+        // Mark as triggered for this round
+        intermissionTriggeredRef.current = dbRoom?.state?.round;
 
         // Logical extract for next word/drawer
         const roomScores = dbRoom?.state?.scores || {};
@@ -285,25 +291,29 @@ export default function DrawItGame() {
           nextUsedDrawers = [nextDrawerId];
         }
 
-        // Set Next Drawer immediately for UI
-        await updateRoomState({ nextDrawerId });
-        await updateRoomStatus("INTERMISSION");
+        // ATOMIC FIX: Update BOTH nextDrawerId and Status in one hit
+        await updateRoom({
+          status: "INTERMISSION",
+          state: { nextDrawerId },
+        });
 
         setTimeout(async () => {
-          await updateRoomState({
-            currentDrawerId: nextDrawerId,
-            nextDrawerId: null, // Clear next drawer
-            currentWord: WORDS[Math.floor(Math.random() * WORDS.length)],
-            round: roomRound + 1,
-            guesses: [],
-            scores: roomScores,
-            usedDrawers: nextUsedDrawers,
-            lastPath: null,
-            clearTrigger: Date.now(),
-            canvasSnapshot: null,
-            roundStartedAt: Date.now(),
+          await updateRoom({
+            status: "PLAYING",
+            state: {
+              currentDrawerId: nextDrawerId,
+              nextDrawerId: null, // Clear next drawer
+              currentWord: WORDS[Math.floor(Math.random() * WORDS.length)],
+              round: roomRound + 1,
+              guesses: [],
+              scores: roomScores,
+              usedDrawers: nextUsedDrawers,
+              lastPath: null,
+              clearTrigger: Date.now(),
+              canvasSnapshot: null,
+              roundStartedAt: Date.now(),
+            },
           });
-          await updateRoomStatus("PLAYING");
         }, 5000);
       }
     }, 1000);
@@ -316,8 +326,7 @@ export default function DrawItGame() {
     userId,
     dbPlayers,
     dbRoom?.state,
-    updateRoomStatus,
-    updateRoomState,
+    updateRoom,
   ]);
 
   const handleStartGame = useCallback(async () => {
@@ -326,29 +335,31 @@ export default function DrawItGame() {
     const initialScores: Record<string, number> = {};
     dbPlayers.forEach((p) => (initialScores[p.user_id] = 0));
 
-    await updateRoomState({
-      currentDrawerId: userId,
-      currentWord: randomWord,
-      round: 1,
-      guesses: [],
-      scores: initialScores,
-      usedDrawers: [userId],
-      lastPath: null,
-      clearTrigger: Date.now(),
-      canvasSnapshot: null,
-      undoTrigger: 0,
-      redoTrigger: 0,
-      roundStartedAt: Date.now(),
+    await updateRoom({
+      status: "PLAYING",
+      state: {
+        currentDrawerId: userId,
+        currentWord: randomWord,
+        round: 1,
+        guesses: [],
+        scores: initialScores,
+        usedDrawers: [userId],
+        lastPath: null,
+        clearTrigger: Date.now(),
+        canvasSnapshot: null,
+        undoTrigger: 0,
+        redoTrigger: 0,
+        roundStartedAt: Date.now(),
+      },
     });
-    await updateRoomStatus("PLAYING");
-  }, [dbPlayers, userId, updateRoomState, updateRoomStatus]);
+  }, [dbPlayers, userId, updateRoom]);
 
   const handleDraw = useCallback(
     (path: DrawPath) => {
       if (!isDrawer) return;
-      updateRoomState({ lastPath: path });
+      updateRoom({ state: { lastPath: path } });
     },
-    [isDrawer, updateRoomState],
+    [isDrawer, updateRoom],
   );
 
   const handleGuess = useCallback(
@@ -363,7 +374,7 @@ export default function DrawItGame() {
         { userId, username, text: guessInput.trim(), correct: isCorrect },
       ];
 
-      await updateRoomState({ guesses: newGuesses });
+      await updateRoom({ state: { guesses: newGuesses } });
       setGuessInput("");
 
       if (isCorrect) {
@@ -400,24 +411,31 @@ export default function DrawItGame() {
 
         const nextWord = WORDS[Math.floor(Math.random() * WORDS.length)];
 
-        await updateRoomStatus("INTERMISSION");
+        // ATOMIC FIX: Update BOTH nextDrawerId and Status in one hit
+        await updateRoom({
+          status: "INTERMISSION",
+          state: { nextDrawerId },
+        });
 
         setTimeout(async () => {
-          await updateRoomState({
-            currentDrawerId: nextDrawerId,
-            currentWord: nextWord,
-            round: roomRound + 1,
-            guesses: [],
-            scores: currentScores,
-            usedDrawers: nextUsedDrawers,
-            lastPath: null,
-            clearTrigger: Date.now(),
-            undoTrigger: 0,
-            redoTrigger: 0,
-            canvasSnapshot: null,
-            roundStartedAt: Date.now(),
+          await updateRoom({
+            status: "PLAYING",
+            state: {
+              currentDrawerId: nextDrawerId,
+              nextDrawerId: null, // Clear next drawer
+              currentWord: nextWord,
+              round: roomRound + 1,
+              guesses: [],
+              scores: currentScores,
+              usedDrawers: nextUsedDrawers,
+              lastPath: null,
+              clearTrigger: Date.now(),
+              undoTrigger: 0,
+              redoTrigger: 0,
+              canvasSnapshot: null,
+              roundStartedAt: Date.now(),
+            },
           });
-          await updateRoomStatus("PLAYING");
         }, 5000);
       }
     },
@@ -428,8 +446,7 @@ export default function DrawItGame() {
       guesses,
       userId,
       username,
-      updateRoomState,
-      updateRoomStatus,
+      updateRoom,
       dbPlayers,
       dbRoom?.state, // Use the state object directly since we destructure inside
     ],
@@ -837,7 +854,7 @@ export default function DrawItGame() {
                   Target Concept Was
                 </p>
                 <div className="text-4xl sm:text-7xl lg:text-9xl font-black text-kid-blue italic uppercase tracking-widest underline decoration-foreground underline-offset-8 sm:underline-offset-20 wrap-break-word">
-                  {currentWord}
+                  {currentWord || "UNKNOWN"}
                 </div>
               </div>
 
@@ -878,7 +895,7 @@ export default function DrawItGame() {
                   The word was
                 </p>
                 <div className="text-4xl sm:text-7xl lg:text-9xl font-black text-kid-blue italic uppercase tracking-widest underline decoration-foreground underline-offset-8 sm:underline-offset-20 wrap-break-word">
-                  {currentWord}
+                  {currentWord || "SECRET"}
                 </div>
               </div>
 

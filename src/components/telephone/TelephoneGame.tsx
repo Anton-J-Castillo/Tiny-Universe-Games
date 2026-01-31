@@ -169,6 +169,9 @@ export default function TelephoneGame() {
   const [lastSavedPath, setLastSavedPath] = useState<string | null>(null);
   const [presentationIdx, setPresentationIdx] = useState(0);
 
+  // Fallback for initial cards if metadata isn't ready
+  const [initialCards] = useState(() => getRandomWords(3));
+
   // Derived
   const phase = useMemo<GamePhase>(() => {
     if (!dbRoom) return "HUB";
@@ -305,7 +308,7 @@ export default function TelephoneGame() {
     return (
       <div className="flex flex-col items-center gap-12 py-24 bg-background min-h-[80vh]">
         <h1 className="text-7xl sm:text-9xl font-black italic tracking-tighter text-foreground uppercase text-center leading-none">
-          TELEPHONE
+          TELESTRATIONS
         </h1>
 
         <div className="flex flex-col md:flex-row gap-8 w-full max-w-5xl px-4">
@@ -557,7 +560,7 @@ export default function TelephoneGame() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-8">
                   {(
                     dbPlayers.find((p) => p.user_id === userId)?.metadata
-                      ?.cards || getRandomWords(3)
+                      ?.cards || initialCards
                   ).map((word: string) => (
                     <button
                       key={word}
