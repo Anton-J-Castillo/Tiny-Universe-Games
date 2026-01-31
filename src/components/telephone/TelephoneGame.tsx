@@ -228,7 +228,7 @@ export default function TelephoneGame() {
     await updateRoomState({
       chains: initialChains,
       round: 0,
-      maxRounds: dbPlayers.length,
+      maxRounds: 7, // 1 Write + 6 Rounds (Alternating Draw/Guess)
     });
     await updateRoomStatus("PLAYING");
   }, [isHost, dbPlayers, updateRoomState, updateRoomStatus]);
@@ -297,12 +297,16 @@ export default function TelephoneGame() {
     updateRoomState,
   ]);
 
-  // Local effect to clear ready flag on round increase
-  useEffect(() => {
+  // State derivation to reset inputs on round change (Avoids useEffect setState warning)
+  const [prevRound, setPrevRound] = useState(currentRound);
+  if (currentRound !== prevRound) {
+    setPrevRound(currentRound);
+    setInputVal("");
+    setLastSavedPath(null);
     if (dbPlayers.find((p) => p.user_id === userId)?.metadata?.ready) {
       setPlayerMetadata({ ready: false });
     }
-  }, [currentRound, userId, dbPlayers, setPlayerMetadata]);
+  }
 
   if (phase === "HUB") {
     return (
@@ -651,7 +655,7 @@ export default function TelephoneGame() {
             {/* GUESS PHASE: Signal Decryption */}
             {phase === "GUESS" && (
               <div className="w-full flex-1 flex flex-col lg:flex-row items-center gap-12 max-w-[1800px] px-8 py-2">
-                <div className="w-full lg:flex-1 h-full min-h-[400px] order-2 lg:order-1">
+                <div className="w-full lg:flex-1 h-full min-h-[400px] order-1 lg:order-1">
                   <div className="w-full h-full rounded-[2.5rem] overflow-hidden border-8 border-white/10 shadow-5xl bg-white relative">
                     {/* Display the SNAPSHOT image instead of replaying vectors */}
                     <img
@@ -663,7 +667,7 @@ export default function TelephoneGame() {
                   </div>
                 </div>
 
-                <div className="w-full lg:w-[600px] space-y-12 text-center order-1 lg:order-2">
+                <div className="w-full lg:w-[600px] space-y-12 text-center order-2 lg:order-2">
                   <div className="space-y-4">
                     <span className="text-orange-500 font-black uppercase tracking-[0.6em] text-sm">
                       Intercepted Visual

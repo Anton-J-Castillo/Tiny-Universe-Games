@@ -102,8 +102,8 @@ export default function HangmanGame() {
 
   const phase = useMemo(() => {
     if (mode === "SOLO") return "PLAYING";
-    if (!dbRoom || internalSearching) return "SEARCHING";
-    if (dbPlayers.length < 2) return "SEARCHING";
+    if (!dbRoom || internalSearching) return "CONNECTING";
+    if (dbPlayers.length < 2) return "WAITING_OPPONENT";
     if (dbRoom.status === "FINISHED") return "RESULTS";
     if (!dbRoom.state?.word) return isMaker ? "SETUP" : "WAITING_FOR_WORD";
     return "PLAYING";
@@ -255,7 +255,7 @@ export default function HangmanGame() {
     );
   }
 
-  if (phase === "SEARCHING") {
+  if (phase === "CONNECTING") {
     return (
       <div className="flex flex-col items-center justify-center min-h-[70vh] gap-8">
         <div className="w-24 h-24 border-4 border-nexus-cyan border-t-transparent rounded-full animate-spin" />
@@ -263,13 +263,56 @@ export default function HangmanGame() {
           Syncing Multiverse...
         </h2>
         <p className="text-gray-500 font-bold uppercase tracking-[0.2em]">
-          Searching for active opponents
+          Establishing Secure Link
         </p>
         <button
           onClick={() => setMode(null)}
           className="px-8 py-3 bg-white/5 border border-white/10 text-gray-400 hover:text-white uppercase font-black tracking-widest rounded-xl transition-all"
         >
           Abort Mission
+        </button>
+      </div>
+    );
+  }
+
+  if (phase === "WAITING_OPPONENT") {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[70vh] gap-8 p-4 text-center">
+        <div className="relative">
+          <div className="w-32 h-32 border-4 border-white/10 rounded-full animate-ping absolute inset-0" />
+          <div className="w-32 h-32 border-4 border-nexus-cyan rounded-full flex items-center justify-center bg-background relative z-10">
+            <span className="text-4xl">📡</span>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <h2 className="text-4xl sm:text-5xl font-black italic tracking-tighter uppercase">
+            Scanning for Signals
+          </h2>
+          <p className="text-gray-500 font-bold uppercase tracking-widest">
+            Waiting for an opponent to join
+          </p>
+        </div>
+
+        {dbRoom?.code && (
+          <div className="flex flex-col items-center gap-4 bg-card p-8 rounded-3xl border-2 border-border animate-in fade-in zoom-in duration-500">
+            <span className="text-xs font-black text-nexus-cyan uppercase tracking-[0.4em]">
+              Mission Code
+            </span>
+            <div className="text-6xl font-black text-white tracking-widest font-mono">
+              {dbRoom.code}
+            </div>
+            <p className="text-xs text-gray-500 font-bold max-w-[200px]">
+              Share this code with a friend to duel immediately
+            </p>
+          </div>
+        )}
+
+        <button
+          onClick={() => setMode(null)}
+          className="mt-8 px-8 py-3 bg-white/5 border border-white/10 text-gray-400 hover:text-white uppercase font-black tracking-widest rounded-xl transition-all hover:bg-red-500/10 hover:border-red-500/50 hover:text-red-500"
+        >
+          Cancel Search
         </button>
       </div>
     );

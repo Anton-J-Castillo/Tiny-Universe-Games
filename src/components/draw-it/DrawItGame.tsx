@@ -168,13 +168,15 @@ export default function DrawItGame() {
   // Detect Mobile Portrait
   React.useEffect(() => {
     const checkOrientation = () => {
+      // Check if already shown/dismissed this session
+      if (sessionStorage.getItem("rotateWarningShown")) return;
+
       // Check if screen width is mobile-sized and in portrait
       const isMobile = window.innerWidth <= 768;
       const isPortrait = window.innerHeight > window.innerWidth;
 
       // Only show if we explicitly detect mobile portrait
       if (isMobile && isPortrait) {
-        // Double check not to annoy if already in landscape or desktop
         setShowLandscapeWarning(true);
       }
     };
@@ -615,7 +617,10 @@ export default function DrawItGame() {
                 </p>
               </div>
               <button
-                onClick={() => setShowLandscapeWarning(false)}
+                onClick={() => {
+                  setShowLandscapeWarning(false);
+                  sessionStorage.setItem("rotateWarningShown", "true");
+                }}
                 className="w-full py-4 bg-kid-blue hover:bg-kid-blue/80 rounded-xl text-white font-black uppercase tracking-[0.2em] transition-all"
               >
                 Got it
