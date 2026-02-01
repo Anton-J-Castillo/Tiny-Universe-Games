@@ -382,7 +382,7 @@ export default function TelephoneGame() {
             onClick={async () => {
               setInternalSearching(true);
               try {
-                await findOrCreateMatch();
+                await findOrCreateMatch(8);
               } finally {
                 setInternalSearching(false);
               }

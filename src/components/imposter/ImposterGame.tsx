@@ -60,6 +60,14 @@ export default function ImposterGame() {
 
   const [internalSearching, setInternalSearching] = useState(false);
   const [localInput, setLocalInput] = useState("");
+  const chatEndRef = React.useRef<HTMLDivElement>(null);
+
+  // Auto-scroll chat
+  useEffect(() => {
+    if (chatEndRef.current) {
+      chatEndRef.current.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [room?.state?.messages]);
 
   const handleExit = useCallback(async () => {
     setInternalSearching(false);
@@ -365,7 +373,7 @@ export default function ImposterGame() {
             disabled={internalSearching}
             onClick={() => {
               setInternalSearching(true);
-              findOrCreateMatch().finally(() => setInternalSearching(false));
+              findOrCreateMatch(8).finally(() => setInternalSearching(false));
             }}
             className="flex-1 group relative p-8 bg-card border-4 border-red-500/50 rounded-[2rem] hover:scale-[1.02] transition-all overflow-hidden shadow-sm disabled:opacity-50"
           >
@@ -429,7 +437,7 @@ export default function ImposterGame() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-6 py-8 px-4 max-w-6xl mx-auto w-full min-h-screen">
+    <div className="flex flex-col items-center gap-4 py-4 px-4 max-w-6xl mx-auto w-full h-dvh max-h-dvh overflow-hidden">
       {/* Game Header */}
       <div className="w-full bg-card p-6 rounded-3xl border-4 border-border flex justify-between items-center shadow-lg relative">
         <button
@@ -600,7 +608,7 @@ export default function ImposterGame() {
         phase === "VOTING" ||
         phase === "IMPOSTER_GUESS" ||
         phase === "RESULT") && (
-        <div className="w-full flex flex-col gap-6 flex-1 min-h-0">
+        <div className="w-full flex flex-col gap-4 flex-1 min-h-0 overflow-hidden">
           {/* Top Section: Mission Log (Evidence) */}
           <div className="w-full bg-card border-4 border-border rounded-[2.5rem] p-6 shadow-xl overflow-x-auto">
             <h4 className="text-xs font-black text-muted-foreground uppercase mb-4 tracking-widest border-b border-border pb-2">
@@ -656,7 +664,7 @@ export default function ImposterGame() {
           </div>
 
           {/* Bottom Section: Chat / Guess Area */}
-          <div className="flex-1 flex flex-col bg-card border-4 border-border rounded-[2.5rem] p-6 shadow-xl min-h-[400px]">
+          <div className="flex-1 flex flex-col bg-card border-4 border-border rounded-[2.5rem] p-4 md:p-6 shadow-xl min-h-0 h-full overflow-hidden">
             {phase === "DISCUSSION" || phase === "VOTING" ? (
               <div className="flex flex-col h-full gap-4">
                 <div className="flex justify-between items-center border-b border-border pb-4">
@@ -695,6 +703,7 @@ export default function ImposterGame() {
                       </div>
                     </div>
                   ))}
+                  <div ref={chatEndRef} />
                   {(room?.state?.messages || []).length === 0 && (
                     <div className="h-full flex items-center justify-center text-muted-foreground font-bold italic uppercase opacity-50">
                       Transmission Channel Empty...

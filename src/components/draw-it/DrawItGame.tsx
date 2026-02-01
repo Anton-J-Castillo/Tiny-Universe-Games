@@ -45,7 +45,7 @@ const WORDS = [
   "BICYCLE",
   "VOLCANO",
   "TRUMPET",
-  "JAA",
+  "JAVA",
   "COMPASS",
   "TOASTER",
   "ROOSTER",
@@ -132,6 +132,25 @@ const WORDS = [
   "WINGS",
   "WORLD",
   "WORM",
+  "DIAMOND",
+  "SUBMARINE",
+  "POPCORN",
+  "FIREWORKS",
+  "ASTRONAUT",
+  "KANGAROO",
+  "JUNGLE",
+  "KITCHEN",
+  "PIZZA",
+  "BURGER",
+  "SUSHI",
+  "KITTEN",
+  "PUPPY",
+  "DRAGON",
+  "UNICORN",
+  "WIZARD",
+  "SHIELD",
+  "HELMET",
+  "CASTLE",
 ];
 
 export default function DrawItGame() {
@@ -523,7 +542,7 @@ export default function DrawItGame() {
             <button
               onClick={() => {
                 setInternalSearching(true);
-                findOrCreateMatch().then(() => setInternalSearching(false));
+                findOrCreateMatch(8).then(() => setInternalSearching(false));
               }}
               className="flex-1 group relative p-8 bg-card border-4 border-kid-blue rounded-[2rem] hover:scale-[1.02] transition-all text-left overflow-hidden shadow-sm"
             >

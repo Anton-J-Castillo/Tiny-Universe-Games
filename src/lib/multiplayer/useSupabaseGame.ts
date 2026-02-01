@@ -511,73 +511,93 @@ export function useSupabaseGame<
     };
   }, [userId]);
 
-  const findOrCreateMatch = useCallback(async () => {
-    try {
-      const activeThreshold = () => new Date(Date.now() - 7000).toISOString(); // Tightened: 10s -> 7s
+  const findOrCreateMatch = useCallback(
+    async (maxPlayers: number = 2) => {
+      try {
+        const activeThreshold = () => new Date(Date.now() - 7000).toISOString();
 
-      const searchLobbies = async () => {
-        const { data: lobbies } = await supabase
-          .from("game_rooms")
-          .select("code, id, host_id")
-          .eq("game_type", gameType)
-          .eq("status", "LOBBY")
-          .order("id", { ascending: false })
-          .limit(15);
+        const searchLobbies = async () => {
+          const { data: lobbies } = await supabase
+            .from("game_rooms")
+            .select("code, id, host_id")
+            .eq("game_type", gameType)
+            .eq("status", "LOBBY")
+            .order("id", { ascending: false })
+            .limit(20);
 
-        if (!lobbies) return null;
+          if (!lobbies || lobbies.length === 0) return null;
 
-        for (const lobby of lobbies) {
-          // Check if host is actually active
-          const { data: hostCheck } = await supabase
+          // Get player counts for all candidate rooms in one go
+          const lobbyIds = lobbies.map((l) => l.id);
+          const { data: allPlayers } = await supabase
             .from("game_players")
-            .select("last_seen_at")
-            .match({ room_id: lobby.id, user_id: lobby.host_id })
-            .single();
+            .select("room_id, user_id, last_seen_at")
+            .in("room_id", lobbyIds)
+            .gt("last_seen_at", activeThreshold());
 
-          if (!hostCheck || hostCheck.last_seen_at < activeThreshold()) {
-            continue; // Skip rooms with dead hosts for matchmaking
-          }
+          if (!allPlayers) return null;
 
-          const { count } = await supabase
-            .from("game_players")
-            .select("*", { count: "exact", head: true })
-            .eq("room_id", lobby.id)
-            .gt("last_seen_at", activeThreshold())
-            .neq("user_id", userId);
+          // Organize counts and check host validity
+          const statsMap: Record<
+            string,
+            { count: number; hostActive: boolean }
+          > = {};
+          allPlayers.forEach((p) => {
+            if (!statsMap[p.room_id])
+              statsMap[p.room_id] = { count: 0, hostActive: false };
+            statsMap[p.room_id].count++;
 
-          // Join if room has < 2 players (and isn't the one we might be staying in)
-          if ((count || 0) < 2 && lobby.id !== room?.id) {
-            return lobby.code;
-          }
+            // Check if this player is the host for their room
+            const lobby = lobbies.find((l) => l.id === p.room_id);
+            if (lobby && p.user_id === lobby.host_id) {
+              statsMap[p.room_id].hostActive = true;
+            }
+          });
+
+          const sortedLobbies = lobbies
+            .map((l) => ({
+              ...l,
+              playerCount: statsMap[l.id]?.count || 0,
+              hostActive: statsMap[l.id]?.hostActive || false,
+            }))
+            .filter(
+              (l) =>
+                l.hostActive && // Must have active host
+                l.playerCount < maxPlayers && // Must not be full
+                l.id !== room?.id, // Don't return current room
+            )
+            .sort((a, b) => b.playerCount - a.playerCount); // Prefer fuller rooms
+
+          return sortedLobbies.length > 0 ? sortedLobbies[0].code : null;
+        };
+
+        // 1. Initial Search
+        let matchCode = await searchLobbies();
+
+        if (!matchCode) {
+          // 2. Wait a bit to let other concurrent creations/joins settle
+          await new Promise((resolve) =>
+            setTimeout(resolve, 500 + Math.random() * 1000),
+          );
+          // 3. Double Check
+          matchCode = await searchLobbies();
         }
-        return null;
-      };
 
-      // 1. Initial Search
-      let matchCode = await searchLobbies();
-
-      if (!matchCode) {
-        // 2. Wait a bit to let other concurrent creations/joins settle
-        await new Promise((resolve) =>
-          setTimeout(resolve, 500 + Math.random() * 1000),
+        if (matchCode) {
+          await joinOrCreateRoom(matchCode);
+        } else {
+          // 4. Create new room if still nothing
+          const newCode = `${gameType.substring(0, 3).toUpperCase()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+          await joinOrCreateRoom(newCode);
+        }
+      } catch (err: unknown) {
+        setError(
+          err instanceof Error ? err.message : "An unknown error occurred",
         );
-        // 3. Double Check
-        matchCode = await searchLobbies();
       }
-
-      if (matchCode) {
-        await joinOrCreateRoom(matchCode);
-      } else {
-        // 4. Create new room if still nothing
-        const newCode = `${gameType.substring(0, 3).toUpperCase()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
-        await joinOrCreateRoom(newCode);
-      }
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "An unknown error occurred",
-      );
-    }
-  }, [gameType, userId, joinOrCreateRoom, room?.id]);
+    },
+    [gameType, joinOrCreateRoom, room?.id],
+  );
 
   return {
     room,
