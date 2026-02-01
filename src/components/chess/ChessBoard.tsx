@@ -79,7 +79,7 @@ export function ChessBoard({
       : [0, 1, 2, 3, 4, 5, 6, 7];
 
   return (
-    <div className="relative aspect-square w-full max-w-[600px] bg-white/5 p-2 rounded-2xl border border-white/10 shadow-2xl backdrop-blur-md overflow-hidden">
+    <div className="relative aspect-square w-full max-w-[600px] bg-white/5 p-2 rounded-2xl border border-white/10 shadow-2xl backdrop-blur-md overflow-hidden mx-auto">
       <div className="grid grid-cols-8 grid-rows-8 w-full h-full border-4 border-nexus-dark/50 rounded-lg overflow-hidden">
         {displayRows.map((row) =>
           displayCols.map((col) => {

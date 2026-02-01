@@ -9,9 +9,9 @@ import { getPersistentGuestId } from "@/lib/multiplayer/identity";
 
 type GamePhase =
   | "HUB"
+  | "SEARCHING"
   | "LOBBY"
   | "CARDS"
-  | "WRITE"
   | "DRAW"
   | "GUESS"
   | "RESULT";
@@ -46,7 +46,7 @@ const WORDS_LIST = [
   "BICYCLE",
   "VOLCANO",
   "TRUMPET",
-  "JAA",
+  "JAVA",
   "COMPASS",
   "TOASTER",
   "ROOSTER",
@@ -161,10 +161,17 @@ export default function TelephoneGame() {
     setPlayerMetadata,
   } = useSupabaseGame<
     TelephoneRoomState,
-    { ready: boolean; word?: string; cards?: string[]; rerolled?: boolean },
+    {
+      ready: boolean;
+      word?: string;
+      cards?: string[];
+      rerolled?: boolean;
+      readyForRound?: number;
+    },
     string
   >("telephone", userId, username);
 
+  const [internalSearching, setInternalSearching] = useState(false);
   const [inputVal, setInputVal] = useState("");
   const [lastSavedPath, setLastSavedPath] = useState<string | null>(null);
   const [presentationIdx, setPresentationIdx] = useState(0);
@@ -173,44 +180,38 @@ export default function TelephoneGame() {
   const [initialCards] = useState(() => getRandomWords(3));
 
   // Derived
+  const sortedPlayers = useMemo(() => {
+    return [...dbPlayers].sort((a, b) => a.user_id.localeCompare(b.user_id));
+  }, [dbPlayers]);
+
   const phase = useMemo<GamePhase>(() => {
-    if (!dbRoom) return "HUB";
+    if (!dbRoom) return internalSearching ? "SEARCHING" : "HUB";
     if (dbRoom.status === "LOBBY") return "LOBBY";
     if (dbRoom.status === "PLAYING") {
       const me = dbPlayers.find((p) => p.user_id === userId);
-      // FIRST STEP: Each agent chooses a concept to start their chain
+      // Each player chooses a word first
       if (!me?.metadata?.word) return "CARDS";
 
-      const round = dbRoom.state?.round || 0;
-      if (round === 0) return "WRITE";
-      return round % 2 === 1 ? "DRAW" : "GUESS";
+      const round = dbRoom.state?.round ?? 0;
+      // Alternating DRAW/GUESS starting with DRAW (Round 0)
+      return round % 2 === 0 ? "DRAW" : "GUESS";
     }
     return "RESULT";
-  }, [dbRoom, dbPlayers, userId]);
+  }, [dbRoom, dbPlayers, userId, internalSearching]);
 
   const currentRound = dbRoom?.state?.round ?? 0;
   const isHost = dbRoom?.host_id === userId;
 
-  // SKETCHBOOK CYCLE LOGIC:
-  // Each sketchbook moves to the next player each round.
-  // In Round 0, you work on your own.
-  // In Round 1, you work on the person's chain to your "left" (relative to your index).
   const myChainIndex = useMemo(() => {
-    const sortedPlayers = [...dbPlayers].sort((a, b) =>
-      a.user_id.localeCompare(b.user_id),
-    );
     const myIdx = sortedPlayers.findIndex((p) => p.user_id === userId);
     if (myIdx === -1) return 0;
     // Circular shift based on round
     return (myIdx + currentRound) % sortedPlayers.length;
-  }, [dbPlayers, userId, currentRound]);
+  }, [sortedPlayers, userId, currentRound]);
 
   const activeChainOwner = useMemo(() => {
-    const sortedPlayers = [...dbPlayers].sort((a, b) =>
-      a.user_id.localeCompare(b.user_id),
-    );
     return sortedPlayers[myChainIndex]?.username;
-  }, [dbPlayers, myChainIndex]);
+  }, [sortedPlayers, myChainIndex]);
 
   const prevStep = useMemo(() => {
     if (!activeChainOwner || currentRound === 0) return null;
@@ -224,11 +225,11 @@ export default function TelephoneGame() {
     dbPlayers.forEach((p) => {
       initialChains[p.username] = { owner: p.username, steps: [] };
     });
-    // ENFORCE SKETCHBOOK CYCLE: Rounds = Player Count
+    // ENFORCE SKETCHBOOK CYCLE: Set to 6 rounds for testing
     await updateRoomState({
       chains: initialChains,
       round: 0,
-      maxRounds: 7, // 1 Write + 6 Rounds (Alternating Draw/Guess)
+      maxRounds: 6,
     });
     await updateRoomStatus("PLAYING");
   }, [isHost, dbPlayers, updateRoomState, updateRoomStatus]);
@@ -236,8 +237,7 @@ export default function TelephoneGame() {
   const handleSubmitStep = useCallback(async () => {
     if (!dbRoom || !activeChainOwner) return;
 
-    const type =
-      phase === "WRITE" ? "WORD" : phase === "DRAW" ? "DRAW" : "GUESS";
+    const type = phase === "DRAW" ? "DRAW" : "GUESS";
     const content = phase === "DRAW" ? lastSavedPath : inputVal;
 
     if (!content) return;
@@ -252,7 +252,7 @@ export default function TelephoneGame() {
 
     await updateRoomState({ chains: newChains });
     // Signal readiness for this round
-    await setPlayerMetadata({ ready: true });
+    await setPlayerMetadata({ ready: true, readyForRound: currentRound });
 
     // Clear local inputs
     setInputVal("");
@@ -266,24 +266,24 @@ export default function TelephoneGame() {
     username,
     updateRoomState,
     setPlayerMetadata,
+    currentRound,
   ]);
 
   // Sync Readiness: When everyone is ready, Host advances the round.
   useEffect(() => {
     if (!isHost || phase === "HUB" || phase === "RESULT") return;
 
-    // Check if every player has finished their current task
-    const allReady = dbPlayers.every((p) => p.metadata?.ready);
-    if (allReady && dbPlayers.length > 0) {
+    // Check if every player has finished their current task for THIS specific round
+    const allReady = dbPlayers.every(
+      (p) => p.metadata?.ready && p.metadata?.readyForRound === currentRound,
+    );
+
+    if (allReady && dbPlayers.length >= 2) {
       const nextRound = currentRound + 1;
 
-      if (nextRound >= (dbRoom?.state?.maxRounds || 99)) {
-        updateRoomStatus("FINISHED");
+      if (nextRound >= (dbRoom?.state?.maxRounds || 6)) {
+        updateRoomStatus("RESULT");
       } else {
-        // Reset readiness for the next round
-        // Note: In server-less mode we'd ideally batch this,
-        // but here we rely on individual agents clearing their own ready flag
-        // upon round change in the UI if possible, or host clearing it during the pause.
         updateRoomState({ round: nextRound });
       }
     }
@@ -299,14 +299,19 @@ export default function TelephoneGame() {
 
   // State derivation to reset inputs on round change (Avoids useEffect setState warning)
   const [prevRound, setPrevRound] = useState(currentRound);
-  if (currentRound !== prevRound) {
-    setPrevRound(currentRound);
-    setInputVal("");
-    setLastSavedPath(null);
-    if (dbPlayers.find((p) => p.user_id === userId)?.metadata?.ready) {
-      setPlayerMetadata({ ready: false });
+
+  // Sync Readiness: Reset local state when round changes
+  useEffect(() => {
+    if (currentRound !== prevRound) {
+      setPrevRound(currentRound);
+      setInputVal("");
+      setLastSavedPath(null);
+      const me = dbPlayers.find((p) => p.user_id === userId);
+      if (me?.metadata?.ready) {
+        setPlayerMetadata({ ready: false });
+      }
     }
-  }
+  }, [currentRound, prevRound, dbPlayers, userId, setPlayerMetadata]);
 
   if (phase === "HUB") {
     return (
@@ -374,7 +379,14 @@ export default function TelephoneGame() {
           </div>
 
           <button
-            onClick={() => findOrCreateMatch()}
+            onClick={async () => {
+              setInternalSearching(true);
+              try {
+                await findOrCreateMatch();
+              } finally {
+                setInternalSearching(false);
+              }
+            }}
             className="flex-1 group relative p-10 bg-card border-4 border-kid-blue rounded-[3rem] hover:scale-[1.02] transition-all text-left overflow-hidden shadow-xl"
           >
             <div className="text-4xl font-black italic text-nexus-blue mb-2 text-center uppercase tracking-tighter">
@@ -385,6 +397,22 @@ export default function TelephoneGame() {
             </div>
           </button>
         </div>
+      </div>
+    );
+  }
+  if (phase === "SEARCHING") {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[85vh] gap-12 text-center p-12">
+        <div className="w-32 h-32 border-8 border-kid-blue border-t-transparent rounded-full animate-spin shadow-[0_0_50px_rgba(37,99,235,0.2)]" />
+        <h2 className="text-6xl font-black italic tracking-tighter animate-pulse uppercase text-foreground">
+          {dbPlayers.length >= 2 ? "MATCH FOUND!" : "SEARCHING Multiverse..."}
+        </h2>
+        <button
+          onClick={() => setInternalSearching(false)}
+          className="text-gray-500 hover:text-white uppercase font-black tracking-widest text-sm z-10 underline underline-offset-8 decoration-white/20"
+        >
+          Cancel Search
+        </button>
       </div>
     );
   }
@@ -402,7 +430,7 @@ export default function TelephoneGame() {
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-6 w-full">
-          {dbPlayers.map((p) => (
+          {sortedPlayers.map((p) => (
             <div
               key={p.user_id}
               className="p-8 bg-card border-4 border-border rounded-[2.5rem] flex flex-col items-center gap-5 shadow-xl relative overflow-hidden group"
@@ -414,9 +442,14 @@ export default function TelephoneGame() {
               <span className="font-bold text-lg uppercase tracking-widest text-foreground relative z-10">
                 {p.username}
               </span>
-              {p.user_id === userId && (
+              {p.user_id === dbRoom?.host_id && (
                 <span className="text-[10px] font-black text-orange-500 uppercase tracking-[0.2em]">
                   MISSION LEAD
+                </span>
+              )}
+              {p.user_id === userId && p.user_id !== dbRoom?.host_id && (
+                <span className="text-[10px] font-black text-nexus-cyan uppercase tracking-[0.2em]">
+                  YOU
                 </span>
               )}
             </div>
@@ -511,10 +544,10 @@ export default function TelephoneGame() {
                 </div>
 
                 <div className="flex flex-wrap justify-center gap-4">
-                  {dbPlayers.map((p) => (
+                  {sortedPlayers.map((p) => (
                     <div
                       key={p.user_id}
-                      className={`px-8 py-4 rounded-2xl text-[12px] font-black uppercase tracking-[0.3em] border-2 transition-all duration-500 ${p.metadata?.ready ? "bg-nexus-cyan border-nexus-cyan text-black shadow-[0_0_20px_rgba(34,211,238,0.5)] scale-110" : "bg-white/5 border-white/10 text-gray-500 opacity-40"}`}
+                      className={`px-8 py-4 rounded-2xl text-[12px] font-black uppercase tracking-[0.3em] border-2 transition-all duration-500 ${p.metadata?.ready || (phase === "CARDS" && p.metadata?.word) ? "bg-nexus-cyan border-nexus-cyan text-black shadow-[0_0_20px_rgba(34,211,238,0.5)] scale-110" : "bg-white/5 border-white/10 text-gray-500 opacity-40"}`}
                     >
                       {p.username}
                     </div>
@@ -561,20 +594,26 @@ export default function TelephoneGame() {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-8">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-12 max-w-4xl mx-auto">
                   {(
                     dbPlayers.find((p) => p.user_id === userId)?.metadata
                       ?.cards || initialCards
                   ).map((word: string) => (
                     <button
                       key={word}
-                      onClick={() => setPlayerMetadata({ word, ready: true })}
-                      className="group relative p-16 bg-muted border-2 border-border rounded-[3rem] hover:bg-nexus-cyan hover:border-nexus-cyan transition-all overflow-hidden shadow-2xl"
+                      onClick={() => setPlayerMetadata({ word, ready: false })}
+                      className="group relative aspect-2/3 bg-card border-4 border-border rounded-[2rem] hover:bg-nexus-cyan hover:border-nexus-cyan transition-all overflow-hidden shadow-2xl flex items-center justify-center p-8 hover:scale-105"
                     >
-                      <span className="relative z-10 text-4xl font-black italic text-foreground uppercase group-hover:text-black tracking-tighter transition-colors">
+                      <div className="absolute top-4 left-4 text-xs font-black opacity-20 group-hover:text-black transition-colors uppercase">
+                        Subject
+                      </div>
+                      <span className="relative z-10 text-3xl font-black italic text-foreground uppercase group-hover:text-black tracking-tighter transition-colors text-center leading-tight">
                         {word}
                       </span>
-                      <div className="absolute inset-0 bg-linear-to-br from-white/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                      <div className="absolute inset-0 bg-linear-to-br from-white/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                      <div className="absolute bottom-4 right-4 text-xs font-black opacity-20 group-hover:text-black transition-colors uppercase italic">
+                        Nexus
+                      </div>
                     </button>
                   ))}
                 </div>
@@ -596,54 +635,28 @@ export default function TelephoneGame() {
               </div>
             )}
 
-            {/* WRITE PHASE: Initial Prompt Confirmation */}
-            {phase === "WRITE" && (
-              <div className="w-full max-w-5xl space-y-12 text-center py-20">
-                <div className="space-y-4">
-                  <span className="text-nexus-cyan font-black uppercase tracking-[0.5em] text-sm mb-4 block">
-                    Initialization Phase
-                  </span>
-                  <h3 className="text-6xl font-black italic text-foreground uppercase tracking-tighter">
-                    Confirm Target Concept
-                  </h3>
-                </div>
-
-                <div className="relative group">
-                  <input
-                    value={
-                      inputVal ||
-                      dbPlayers.find((p) => p.user_id === userId)?.metadata
-                        ?.word ||
-                      ""
-                    }
-                    onChange={(e) => setInputVal(e.target.value)}
-                    placeholder="ENTER STARTING WORD..."
-                    className="w-full bg-muted border-4 border-border p-16 rounded-[4rem] text-7xl font-black uppercase text-center focus:outline-none focus:border-nexus-cyan transition-all shadow-5xl tracking-widest placeholder:text-muted-foreground/30 text-foreground"
-                  />
-                  <div className="absolute inset-x-0 -bottom-8 flex justify-center">
-                    <span className="px-6 py-2 bg-nexus-cyan text-black font-black text-[10px] uppercase tracking-widest rounded-full">
-                      Primary Signal Seed
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-
             {/* DRAW PHASE: Visual Encoding */}
             {phase === "DRAW" && (
-              <div className="w-full flex-1 flex flex-col items-center gap-10 max-w-full px-4">
-                <div className="px-16 py-8 bg-nexus-cyan/10 border-2 border-nexus-cyan/40 rounded-[2.5rem] shadow-4xl relative overflow-hidden">
+              <div className="w-full h-full flex-1 flex flex-col items-center gap-6 max-w-[1500px] px-4">
+                <div className="px-16 py-6 bg-nexus-cyan/10 border-2 border-nexus-cyan/40 rounded-[2.5rem] shadow-4xl relative overflow-hidden">
                   <div className="flex flex-col items-center">
-                    <span className="text-[12px] font-black text-nexus-cyan uppercase tracking-[0.6em] block text-center mb-3">
-                      Incoming Description
+                    <span className="text-[10px] font-black text-nexus-cyan uppercase tracking-[0.6em] block text-center mb-2">
+                      {currentRound === 0
+                        ? "Initial Subject"
+                        : "Deciphered Message"}
                     </span>
-                    <h3 className="text-7xl font-black italic text-foreground uppercase text-center tracking-tighter drop-shadow-xl">
-                      &quot;{prevStep?.content as string}&quot;
+                    <h3 className="text-5xl sm:text-7xl font-black italic text-foreground uppercase text-center tracking-tighter drop-shadow-xl">
+                      &quot;
+                      {currentRound === 0
+                        ? dbPlayers.find((p) => p.user_id === userId)?.metadata
+                            ?.word
+                        : (prevStep?.content as string)}
+                      &quot;
                     </h3>
                   </div>
                 </div>
 
-                <div className="w-full max-w-[1500px] flex-1">
+                <div className="w-full flex-1 min-h-[500px] bg-card rounded-[3rem] border-4 border-border p-6 shadow-2xl relative overflow-hidden">
                   <DrawingCanvas
                     isDrawer={true}
                     onSnapshot={setLastSavedPath}

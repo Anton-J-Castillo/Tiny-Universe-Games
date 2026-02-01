@@ -63,10 +63,13 @@ export default function UltimateTicTacToeGame() {
 
   // Derived
   const phase = useMemo(() => {
+    if (!mode) return "HUB";
     if (mode === "CPU") return "PLAYING";
-    if (!dbRoom) return internalSearching ? "SEARCHING" : "HUB";
+    if (dbRoom?.status === "PLAYING") return "PLAYING";
+    if (!dbRoom || internalSearching) return "SEARCHING";
+    if (dbPlayers.length < 2 && mode === "ONLINE") return "SEARCHING";
     return "PLAYING";
-  }, [mode, dbRoom, internalSearching]);
+  }, [mode, dbRoom, internalSearching, dbPlayers.length]);
 
   const board = useMemo(
     () =>
@@ -298,9 +301,8 @@ export default function UltimateTicTacToeGame() {
         </div>
       </div>
 
-      {/* Game Board */}
-      <div className="flex-1 w-full flex items-center justify-center relative">
-        <div className="w-full max-w-[950px] transform scale-110 shadow-4xl rounded-3xl overflow-hidden border border-white/5">
+      <div className="flex-1 w-full flex items-center justify-center relative p-4">
+        <div className="w-full max-w-[900px] mx-auto rounded-3xl overflow-hidden border border-white/5">
           <UltimateBoard
             board={board}
             onMove={handleMove}

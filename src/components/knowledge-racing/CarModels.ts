@@ -13,7 +13,7 @@ export const CARS: Car[] = [
   {
     id: "speedster",
     name: "Speedster",
-    image: "/KnowledgeRacingCar1.png",
+    image: "/SpeedsterCarIcon.png",
     price: 0,
     speed: 100,
     acceleration: 10,
@@ -23,7 +23,7 @@ export const CARS: Car[] = [
   {
     id: "racer",
     name: "Racer",
-    image: "/KnowledgeRacingCar2.png",
+    image: "/RacerCarIcon.png",
     price: 500,
     speed: 110,
     acceleration: 12,

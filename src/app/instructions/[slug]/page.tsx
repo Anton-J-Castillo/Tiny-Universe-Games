@@ -348,6 +348,29 @@ const INSTRUCTIONS_DATA: Record<
       "Don't forget to use 'Rest' if you're low on HP or stamina.",
     ],
   },
+  imposter: {
+    title: "Imposter",
+    icon: "🎭",
+    description:
+      "A social deduction game of secrets and clues. Find the imposter before they guess the secret word!",
+    rules: [
+      "CITIZENS receive a secret word. The IMPOSTER receives a related HINT.",
+      "Players take turns giving a ONE-WORD clue about their word.",
+      "After everyone speaks, discuss and VOTE to eject the suspected imposter.",
+      "If the CITIZENS eject the imposter, the imposter has one final chance to GUESS the secret word.",
+      "CITIZENS win if the imposter is ejected and fails their guess. IMPOSTER wins by avoiding ejection or guessing the word.",
+    ],
+    controls: [
+      "Type your one-word clue and transmit it.",
+      "During voting, click on a player's card to cast your vote.",
+      "As the imposter, type your final guess if you are caught.",
+    ],
+    tips: [
+      "Citizens: Give clues that are specific enough to prove you know the word, but vague enough to confuse the imposter.",
+      "Imposter: Listen carefully to other clues to narrow down what the secret word might be.",
+      "Don't lead with the word itself—that makes it too easy for the imposter!",
+    ],
+  },
   "knowledge-racing": {
     title: "Knowledge Racing",
     icon: "🏎️",
@@ -457,8 +480,8 @@ export default function InstructionsPage({
                       role.type === "evil"
                         ? "bg-red-500/10 border-red-500/20 hover:bg-red-500/20"
                         : role.type === "neutral"
-                        ? "bg-purple-500/10 border-purple-500/20 hover:bg-purple-500/20"
-                        : "bg-blue-500/10 border-blue-500/20 hover:bg-blue-500/20"
+                          ? "bg-purple-500/10 border-purple-500/20 hover:bg-purple-500/20"
+                          : "bg-blue-500/10 border-blue-500/20 hover:bg-blue-500/20"
                     }`}
                   >
                     <h3
@@ -466,8 +489,8 @@ export default function InstructionsPage({
                         role.type === "evil"
                           ? "text-red-400"
                           : role.type === "neutral"
-                          ? "text-purple-400"
-                          : "text-blue-400"
+                            ? "text-purple-400"
+                            : "text-blue-400"
                       }`}
                     >
                       {role.name}
@@ -548,8 +571,8 @@ export default function InstructionsPage({
               selectedRole.type === "evil"
                 ? "border-red-500/30 shadow-red-900/20"
                 : selectedRole.type === "neutral"
-                ? "border-purple-500/30 shadow-purple-900/20"
-                : "border-blue-500/30 shadow-blue-900/20"
+                  ? "border-purple-500/30 shadow-purple-900/20"
+                  : "border-blue-500/30 shadow-blue-900/20"
             }`}
           >
             <div className="flex justify-between items-start mb-6">
@@ -559,8 +582,8 @@ export default function InstructionsPage({
                     selectedRole.type === "evil"
                       ? "text-red-500"
                       : selectedRole.type === "neutral"
-                      ? "text-purple-500"
-                      : "text-blue-500"
+                        ? "text-purple-500"
+                        : "text-blue-500"
                   }`}
                 >
                   {selectedRole.name}
@@ -570,8 +593,8 @@ export default function InstructionsPage({
                     selectedRole.type === "evil"
                       ? "bg-red-500/10 border-red-500/30 text-red-400"
                       : selectedRole.type === "neutral"
-                      ? "bg-purple-500/10 border-purple-500/30 text-purple-400"
-                      : "bg-blue-500/10 border-blue-500/30 text-blue-400"
+                        ? "bg-purple-500/10 border-purple-500/30 text-purple-400"
+                        : "bg-blue-500/10 border-blue-500/30 text-blue-400"
                   }`}
                 >
                   {selectedRole.type}

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { AnimatePresence } from "framer-motion";
+import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/auth/AuthContext";
 import InfiltratorLobby from "@/components/infiltrator/InfiltratorLobby";
 import InfiltratorGameUI from "./InfiltratorGameUI";
@@ -35,8 +36,9 @@ export default function InfiltratorGame() {
     players: dbPlayers,
     joinOrCreateRoom,
     leaveRoom,
+    updateRoom,
     updateRoomState,
-    updateRoomStatus,
+    setReady,
     setPlayerMetadata,
   } = useSupabaseGame<Partial<InfiltratorRoom>, Partial<InfiltratorPlayer>>(
     "infiltrator",
@@ -60,8 +62,10 @@ export default function InfiltratorGame() {
         (dbRoom.status === "LOBBY" ? "LOBBY" : "PLAYING"),
       subPhase: (state.subPhase as GameSubPhase) || "TASKS",
       phaseTimer: (state.phaseTimer as number) || 0,
-      playerCount: dbPlayers.length,
-      readyPlayers: dbPlayers.filter((p) => p.is_ready).map((p) => p.user_id),
+      playerCount: (dbPlayers || []).length,
+      readyPlayers: (dbPlayers || [])
+        .filter((p) => p.is_ready)
+        .map((p) => p.user_id),
       totalTasks: (state.totalTasks as number) || 0,
       tasksNeeded: (state.tasksNeeded as number) || 0,
       isPrivate: (state.isPrivate as boolean) || false,
@@ -80,15 +84,26 @@ export default function InfiltratorGame() {
           string,
           { role: InfiltratorRole; tasks: InfiltratorTask[] }
         >) || {},
-      players: dbPlayers.map(
-        (p) =>
-          ({
-            id: p.user_id,
-            username: p.username,
-            isHost: p.is_host,
-            ...(p.metadata as Record<string, unknown>),
-          }) as InfiltratorPlayer,
-      ),
+      players: (dbPlayers || []).map((p) => {
+        const assignment = ((state.assignments as Record<
+          string,
+          { role: InfiltratorRole; tasks: InfiltratorTask[] }
+        >) || {})[p.user_id];
+        return {
+          id: p.user_id,
+          username: p.username,
+          isHost: p.is_host,
+          role: assignment?.role || "CREW",
+          tasks: assignment?.tasks || [],
+          isDead: false,
+          color: "#3B82F6",
+          avatarId: 1,
+          currentRoom: "Bridge",
+          hasUsedAbilityThisPhase: false,
+          hasUsedOneTimeAbility: false,
+          ...(p.metadata as Record<string, unknown>),
+        } as InfiltratorPlayer;
+      }),
     };
 
     return baseRoomProps;
@@ -117,6 +132,72 @@ export default function InfiltratorGame() {
     if (dbRoom.status === "FINISHED") return "RESULT";
     return "HOME";
   }, [dbRoom]);
+
+  const [availableRooms, setAvailableRooms] = useState<InfiltratorRoom[]>([]);
+  useEffect(() => {
+    if (phase !== "HOME") return;
+
+    const fetchPublicRooms = async () => {
+      const { data } = await supabase
+        .from("game_rooms")
+        .select("*")
+        .eq("game_type", "infiltrator")
+        .eq("status", "LOBBY")
+        .limit(20);
+
+      if (data) {
+        const rooms: InfiltratorRoom[] = (
+          data as Array<{ code: string; host_id: string; state: any }>
+        ).map((d) => ({
+          code: d.code,
+          name: (d.state?.name as string) || "Infiltrator Ship",
+          hostId: d.host_id,
+          status: "LOBBY",
+          subPhase: "TASKS",
+          playerCount: 0, // Will be updated by lobby if needed or just shown as is
+          readyPlayers: [],
+          totalTasks: 0,
+          tasksNeeded: 0,
+          isPrivate: (d.state?.isPrivate as boolean) || false,
+          settings: d.state?.settings,
+          phaseTimer: d.state?.phaseTimer || 0,
+          movementLogs: [],
+          messages: [],
+          votes: {},
+          assignments: {},
+          players: [],
+        }));
+        setAvailableRooms(rooms);
+      }
+    };
+
+    fetchPublicRooms();
+    const interval = setInterval(fetchPublicRooms, 10000);
+    return () => clearInterval(interval);
+  }, [phase]);
+
+  // AUTO-EXIT: Return to hub if room becomes underpopulated mid-game
+  useEffect(() => {
+    if (
+      room &&
+      phase !== "HOME" &&
+      phase !== "LOBBY" &&
+      room.players.length < 2
+    ) {
+      console.log(
+        "[Infiltrator] Opponent left. Waiting 5s grace period before exit...",
+      );
+      const timer = setTimeout(() => {
+        if (room.players.length < 2) {
+          console.log("[Infiltrator] Grace period expired. Returning to hub.");
+          leaveRoom();
+        } else {
+          console.log("[Infiltrator] Connection restored. Aborting exit.");
+        }
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [room, phase, leaveRoom]);
 
   const triggerCreateRoom = async (name: string, isPrivate: boolean) => {
     const code = Math.random().toString(36).substring(2, 7).toUpperCase();
@@ -158,14 +239,15 @@ export default function InfiltratorGame() {
       assignments[p.id] = { role, tasks };
     });
 
-    await updateRoomState({
-      assignments,
+    await updateRoom({
       status: "PLAYING",
-      totalTasks: players.length * 5,
-      tasksNeeded: Math.floor(players.length * 4),
+      state: {
+        assignments,
+        status: "PLAYING",
+        totalTasks: players.length * 5,
+        tasksNeeded: Math.floor(players.length * 4),
+      },
     });
-
-    await updateRoomStatus("PLAYING");
   };
 
   const handleAction = useCallback(
@@ -205,7 +287,7 @@ export default function InfiltratorGame() {
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   return (
-    <div className="w-full min-h-screen bg-background text-foreground overflow-hidden">
+    <div className="dark w-full min-h-screen bg-background text-foreground overflow-hidden">
       <AnimatePresence mode="wait">
         {phase === "HOME" && (
           <InfiltratorLobby
@@ -214,7 +296,7 @@ export default function InfiltratorGame() {
             onCreate={triggerCreateRoom}
             onJoin={triggerJoinRoom}
             username={username}
-            availableRooms={[]}
+            availableRooms={availableRooms}
           />
         )}
         {phase === "LOBBY" && room && me && (
@@ -226,6 +308,7 @@ export default function InfiltratorGame() {
             onStart={startGame}
             onLeave={leaveRoom}
             onSettings={() => {}}
+            onReady={setReady}
             username={username}
           />
         )}

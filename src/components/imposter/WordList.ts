@@ -8,47 +8,47 @@ export const IMPOSTER_WORDS: ImposterWord[] = [
   {
     category: "Animals",
     word: "ELEPHANT",
-    hint: "It's a very large land mammal with a trunk.",
+    hint: "Heavy",
   },
-  { category: "Animals", word: "GIRAFFE", hint: "It has a very long neck." },
+  { category: "Animals", word: "GIRAFFE", hint: "Tall" },
   {
     category: "Food",
     word: "PIZZA",
-    hint: "A round Italian dish with cheese and toppings.",
+    hint: "Cheesy",
   },
   {
     category: "Food",
     word: "SUSHI",
-    hint: "Japanese dish with rice and raw fish.",
+    hint: "Raw",
   },
   {
     category: "Places",
     word: "PARIS",
-    hint: "The capital of France, known for a famous tower.",
+    hint: "Tower",
   },
   {
     category: "Places",
     word: "SPACE",
-    hint: "The infinite void beyond Earth.",
+    hint: "Infinite",
   },
   {
     category: "Objects",
     word: "SMARTPHONE",
-    hint: "A portable device for calling and internet.",
+    hint: "Portable",
   },
   {
     category: "Objects",
     word: "BICYCLE",
-    hint: "A two-wheeled vehicle you pedal.",
+    hint: "Pedal",
   },
   {
     category: "Movies",
     word: "STAR WARS",
-    hint: "A space opera franchise with lightsabers.",
+    hint: "Saber",
   },
   {
     category: "Movies",
     word: "FROZEN",
-    hint: "Animated movie with a snow queen.",
+    hint: "Ice",
   },
 ];

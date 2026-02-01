@@ -16,6 +16,15 @@ export interface GameState {
   opponentCharacter: Character;
   isGameOver: boolean;
   winner: "Player" | "Opponent" | null;
+  // Online Sync
+  playerHp: number;
+  playerMaxHp: number;
+  playerStamina: number;
+  opponentHp: number;
+  opponentMaxHp: number;
+  opponentStamina: number;
+  turn: "Player" | "Opponent";
+  lastAction?: MathArenaRoomState["lastAction"];
 }
 
 interface MathArenaRoomState extends Record<string, unknown> {
@@ -27,6 +36,19 @@ interface MathArenaRoomState extends Record<string, unknown> {
   grade?: GradeLevel;
   rematch_requested_by?: string | null;
   rematch_accepted_by?: string | null;
+  // Combat Sync
+  turn?: "host" | "guest";
+  hostHp?: number;
+  guestHp?: number;
+  hostStamina?: number;
+  guestStamina?: number;
+  lastAction?: {
+    type: "attack" | "rest";
+    playerId: string;
+    cost?: number;
+    result: "hit" | "miss" | "rested";
+    timestamp: number;
+  } | null;
 }
 
 import { getPersistentGuestId } from "@/lib/multiplayer/identity";
@@ -71,8 +93,26 @@ export default function MathArenaGame() {
 
   // AUTO-TRANSITION: When match found, move to CHARACTER phase
   React.useEffect(() => {
-    if (isOnline && dbRoom && phase === "DIFFICULTY") {
-      setPhase("CHARACTER");
+    if (
+      isOnline &&
+      dbRoom &&
+      dbRoom.status === "LOBBY" &&
+      players.length === 2
+    ) {
+      if (phase === "HUB" || phase === "DIFFICULTY") {
+        setPhase("CHARACTER");
+        setInternalSearching(false);
+      }
+    }
+  }, [isOnline, dbRoom, phase, players.length]);
+
+  // AUTO-TRANSITION: Move to PLAYING when both are ready
+  React.useEffect(() => {
+    if (isOnline && dbRoom && phase === "CHARACTER") {
+      const bothReady = dbRoom.state?.hostReady && dbRoom.state?.guestReady;
+      if (bothReady) {
+        setPhase("PLAYING");
+      }
     }
   }, [isOnline, dbRoom, phase]);
 
@@ -99,18 +139,43 @@ export default function MathArenaGame() {
   // Sync state from DB
   const gameState = useMemo<GameState>(() => {
     const isHost = dbRoom?.host_id === userId;
+    const s = dbRoom?.state;
+
+    const myHp = isHost ? s?.hostHp : s?.guestHp;
+    const oppHp = isHost ? s?.guestHp : s?.hostHp;
+    const myStam = isHost ? s?.hostStamina : s?.guestStamina;
+    const oppStam = isHost ? s?.guestStamina : s?.hostStamina;
+
+    const myChar = character;
+    const oppChar =
+      (isHost ? s?.guestCharacter : s?.hostCharacter) || "Warrior";
+
+    const myMaxHp = myChar === "Warrior" ? 120 : 80;
+    const oppMaxHp = oppChar === "Warrior" ? 120 : 80;
+
+    let derivedTurn: "Player" | "Opponent" = "Player";
+    if (isOnline && s?.turn) {
+      const isMyTurn =
+        (isHost && s.turn === "host") || (!isHost && s.turn === "guest");
+      derivedTurn = isMyTurn ? "Player" : "Opponent";
+    }
 
     return {
-      grade: dbRoom?.state?.grade || grade,
-      character: character,
-      opponentCharacter:
-        (isHost
-          ? dbRoom?.state?.guestCharacter
-          : dbRoom?.state?.hostCharacter) || "Warrior",
+      grade: s?.grade || grade,
+      character: myChar,
+      opponentCharacter: oppChar,
       isGameOver: dbRoom?.status === "FINISHED",
       winner: null,
+      playerHp: typeof myHp === "number" ? myHp : myMaxHp,
+      playerMaxHp: myMaxHp,
+      playerStamina: typeof myStam === "number" ? myStam : 50,
+      opponentHp: typeof oppHp === "number" ? oppHp : oppMaxHp,
+      opponentMaxHp: oppMaxHp,
+      opponentStamina: typeof oppStam === "number" ? oppStam : 50,
+      turn: derivedTurn,
+      lastAction: s?.lastAction,
     };
-  }, [dbRoom, userId, grade, character]);
+  }, [dbRoom, userId, grade, character, isOnline]);
 
   // --- Rematch Logic (Host Only) ---
   React.useEffect(() => {
@@ -147,28 +212,96 @@ export default function MathArenaGame() {
   const handleStartOnline = async () => {
     setIsOnline(true);
     setInternalSearching(true);
-    await findOrCreateMatch();
-    setInternalSearching(false);
+    await findOrCreateMatch().catch(() => setInternalSearching(false));
+    // We clear internalSearching in the useEffect above once 2 players are present
+    // or if the match creation fails.
   };
 
   const handleSelectCharacter = async (char: Character) => {
     setCharacter(char);
     if (isOnline && dbRoom) {
       const isHost = dbRoom.host_id === userId;
-      await updateRoomState({
+      const updates: Partial<MathArenaRoomState> = {
         [isHost ? "hostCharacter" : "guestCharacter"]: char,
         [isHost ? "hostReady" : "guestReady"]: true,
         grade: grade,
-      });
-      // Wait for useEffect to transition to PLAYING for online matches
+      };
+
+      // If both are ready now, initialize combat stats
+      const otherReady = isHost
+        ? dbRoom.state?.guestReady
+        : dbRoom.state?.hostReady;
+      if (otherReady) {
+        updates.turn = "host";
+        updates.hostHp =
+          (updates.hostCharacter || dbRoom.state?.hostCharacter) === "Warrior"
+            ? 120
+            : 80;
+        updates.guestHp =
+          (updates.guestCharacter || dbRoom.state?.guestCharacter) === "Warrior"
+            ? 120
+            : 80;
+        updates.hostStamina = 50;
+        updates.guestStamina = 50;
+      }
+
+      await updateRoomState(updates);
     } else {
       setPhase("PLAYING");
     }
   };
 
-  // PREVENT KICK OUT: Ensure the HUB doesn't hijack the view if we are online or searching
-  // Also wait for the room to actually be initialized with players before considering "Online" ready
+  const [hubView, setHubView] = useState<"MAIN" | "DIFFICULTY">("MAIN");
+
   if (phase === "HUB" && !internalSearching && (!isOnline || !dbRoom)) {
+    if (hubView === "MAIN") {
+      return (
+        <div className="flex flex-col items-center justify-center min-h-[85vh] gap-12 py-12 px-6 bg-background text-foreground">
+          <motion.h1
+            initial={{ y: -20, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            className="text-7xl sm:text-9xl font-black italic tracking-tighter text-foreground uppercase text-center leading-none"
+          >
+            MATH ARENA
+          </motion.h1>
+
+          <div className="w-full max-w-xl space-y-6">
+            <button
+              onClick={handleStartOnline}
+              className="w-full group relative p-10 bg-linear-to-br from-nexus-blue to-nexus-violet rounded-[3rem] hover:scale-[1.02] transition-all overflow-hidden shadow-2xl border-4 border-white/20"
+            >
+              <div className="relative z-10 space-y-2 text-center">
+                <div className="text-4xl font-black italic text-white uppercase tracking-tighter">
+                  Online Match
+                </div>
+                <div className="text-xs font-bold text-white/70 uppercase tracking-widest">
+                  Challenge the Universe
+                </div>
+              </div>
+              <div className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity" />
+            </button>
+
+            <button
+              onClick={() => setHubView("DIFFICULTY")}
+              className="w-full p-8 bg-card border-4 border-nexus-cyan/30 rounded-[2.5rem] hover:bg-nexus-cyan/5 hover:border-nexus-cyan/50 transition-all text-center flex flex-col items-center gap-2 group"
+            >
+              <div className="text-xl font-black text-nexus-cyan uppercase tracking-widest group-hover:scale-105 transition-transform">
+                Difficulty:{" "}
+                {grade === "K"
+                  ? "KNDR"
+                  : grade === "College+"
+                    ? "UNIV"
+                    : `Grade ${grade}`}
+              </div>
+              <div className="text-[10px] font-bold text-nexus-cyan/60 uppercase tracking-[0.3em]">
+                Click to Change Sector
+              </div>
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     const sectors = [
       {
         name: "Foundation Sector",
@@ -194,14 +327,19 @@ export default function MathArenaGame() {
     ];
 
     return (
-      <div className="flex flex-col items-center justify-center min-h-[85vh] gap-12 py-12 px-6 bg-background">
-        <motion.h1
-          initial={{ y: -20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          className="text-7xl sm:text-9xl font-black italic tracking-tighter text-foreground uppercase text-center leading-none"
-        >
-          MATH ARENA
-        </motion.h1>
+      <div className="flex flex-col items-center justify-center min-h-[85vh] gap-12 py-12 px-6 bg-background text-foreground">
+        <div className="flex items-center justify-between w-full max-w-5xl">
+          <button
+            onClick={() => setHubView("MAIN")}
+            className="text-muted-foreground hover:text-foreground font-black uppercase tracking-widest text-sm flex items-center gap-2"
+          >
+            ← Back to HQ
+          </button>
+          <h2 className="text-4xl font-black italic tracking-tighter text-foreground uppercase">
+            Difficulty Select
+          </h2>
+          <div className="w-24" />
+        </div>
 
         <div className="w-full max-w-5xl space-y-12">
           {sectors.map((sector) => (
@@ -223,7 +361,7 @@ export default function MathArenaGame() {
                     key={g}
                     onClick={() => {
                       setGrade(g as GradeLevel);
-                      setPhase("DIFFICULTY");
+                      setHubView("MAIN");
                     }}
                     className={`group relative py-6 rounded-2xl font-black text-xl sm:text-2xl transition-all border-4 overflow-hidden ${grade === g ? `bg-card text-foreground border-kid-blue shadow-xl scale-105` : "bg-card border-border text-foreground hover:bg-muted"}`}
                   >
@@ -254,7 +392,9 @@ export default function MathArenaGame() {
       <div className="flex flex-col items-center justify-center min-h-[80vh] gap-12 text-center p-12">
         <div className="w-32 h-32 border-8 border-indigo-500 border-t-transparent rounded-full animate-spin shadow-[0_0_50px_rgba(99,102,241,0.2)]" />
         <h2 className="text-6xl font-black italic tracking-tighter animate-pulse uppercase">
-          Syncing Arena...
+          {players.length >= 2 || (dbRoom && players.length === 2)
+            ? "Match Found!"
+            : "Syncing Arena..."}
         </h2>
         <button
           onClick={() => {
@@ -367,6 +507,9 @@ export default function MathArenaGame() {
     <CombatSystem
       key={dbRoom?.state?.round || 0}
       gameState={gameState}
+      opponentName={
+        players.find((p) => p.user_id !== userId)?.username || "Opponent"
+      }
       onEndGame={() => {
         if (isOnline) {
           updateRoomStatus("FINISHED");
@@ -379,11 +522,13 @@ export default function MathArenaGame() {
         setPhase("HUB");
       }}
       isOnline={isOnline}
+      isHost={dbRoom?.host_id === userId}
       rematchRequestedBy={dbRoom?.state?.rematch_requested_by}
       userId={userId}
       requestRematch={requestRematch}
       acceptRematch={acceptRematch}
       declineRematch={declineRematch}
+      updateRoomState={updateRoomState}
     />
   );
 }

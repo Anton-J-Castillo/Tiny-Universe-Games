@@ -388,7 +388,7 @@ export default function HangmanGame() {
       <div className="flex flex-col items-center justify-center min-h-[70vh] gap-8">
         <div className="w-24 h-24 border-4 border-nexus-cyan border-t-transparent rounded-full animate-spin" />
         <h2 className="text-4xl font-black italic tracking-widest animate-pulse uppercase">
-          Syncing Multiverse...
+          {dbPlayers.length >= 2 ? "Match Found!" : "Syncing Multiverse..."}
         </h2>
         <p className="text-gray-500 font-bold uppercase tracking-[0.2em]">
           Establishing Secure Link

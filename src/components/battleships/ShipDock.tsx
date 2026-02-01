@@ -1,11 +1,15 @@
 "use client";
 
 import { ShipType } from "@/lib/battleships/logic";
-import { motion } from "framer-motion";
 
 interface ShipDockProps {
   unplacedShips: { type: ShipType; length: number; width: number }[];
-  onDragStart: (shipType: ShipType, length: number, width: number) => void;
+  onShipDragStart: (
+    e: React.DragEvent,
+    shipType: ShipType,
+    length: number,
+    width: number,
+  ) => void;
   onSelect?: (shipType: ShipType, length: number, width: number) => void;
   selectedShip?: { type: ShipType; length: number; width: number } | null;
 }
@@ -28,7 +32,7 @@ const SHIP_NAMES: Record<ShipType, string> = {
 
 export function ShipDock({
   unplacedShips,
-  onDragStart,
+  onShipDragStart,
   onSelect,
   selectedShip,
 }: ShipDockProps) {
@@ -48,16 +52,14 @@ export function ShipDock({
           </div>
         ) : (
           unplacedShips.map((ship, idx) => (
-            <motion.div
+            <div
               key={`${ship.type}-${idx}`}
               draggable
-              onDragStart={() =>
-                onDragStart(ship.type, ship.length, ship.width)
+              onDragStart={(e) =>
+                onShipDragStart(e, ship.type, ship.length, ship.width)
               }
               onClick={() => onSelect?.(ship.type, ship.length, ship.width)}
-              className="cursor-grab active:cursor-grabbing"
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+              className="cursor-grab active:cursor-grabbing hover:scale-[1.02] transition-transform"
             >
               <div
                 className={`transition-all rounded-xl p-4 border ${
@@ -90,7 +92,7 @@ export function ShipDock({
                   ))}
                 </div>
               </div>
-            </motion.div>
+            </div>
           ))
         )}
       </div>

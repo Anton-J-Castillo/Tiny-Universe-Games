@@ -12,11 +12,29 @@ interface Props {
   onEndGame: (winner: "Player" | "Opponent") => void;
   onQuit: () => void;
   isOnline?: boolean;
+  isHost?: boolean;
   rematchRequestedBy?: string | null;
   userId?: string;
   requestRematch?: () => void;
   acceptRematch?: () => void;
   declineRematch?: () => void;
+  updateRoomState?: (state: Partial<MathArenaRoomState>) => Promise<void>;
+  opponentName?: string;
+}
+
+interface MathArenaRoomState extends Record<string, unknown> {
+  turn?: "host" | "guest";
+  hostHp?: number;
+  guestHp?: number;
+  hostStamina?: number;
+  guestStamina?: number;
+  lastAction?: {
+    type: "attack" | "rest";
+    playerId: string;
+    cost?: number;
+    result: "hit" | "miss" | "rested";
+    timestamp: number;
+  } | null;
 }
 
 interface EntityStats {
@@ -31,33 +49,59 @@ export default function CombatSystem({
   onEndGame,
   onQuit,
   isOnline,
+  isHost,
   rematchRequestedBy,
   userId,
   requestRematch,
   acceptRematch,
   declineRematch,
+  updateRoomState,
+  opponentName = "Opponent",
 }: Props) {
   const [player, setPlayer] = useState<EntityStats>({
-    hp: gameState.character === "Warrior" ? 120 : 80,
-    maxHp: gameState.character === "Warrior" ? 120 : 80,
-    stamina: 50,
+    hp: gameState.playerHp,
+    maxHp: gameState.playerMaxHp,
+    stamina: gameState.playerStamina,
     maxStamina: 100,
   });
 
   const [opponent, setOpponent] = useState<EntityStats>({
-    hp: gameState.opponentCharacter === "Warrior" ? 120 : 80,
-    maxHp: gameState.opponentCharacter === "Warrior" ? 120 : 80,
-    stamina: 50,
+    hp: gameState.opponentHp,
+    maxHp: gameState.opponentMaxHp,
+    stamina: gameState.opponentStamina,
     maxStamina: 100,
   });
 
-  const [turn, setTurn] = useState<"Player" | "Opponent">("Player");
+  const [turn, setTurn] = useState<"Player" | "Opponent">(gameState.turn);
   const [currentProblem, setCurrentProblem] = useState<MathProblem | null>(
     null,
   );
   const [selectedCost, setSelectedCost] = useState<number | null>(null);
   const [message, setMessage] = useState("Your turn! Choose an attack.");
   const [animating, setAnimating] = useState<string | null>(null);
+
+  // Sync state from props during render (avoids cascading render warning)
+  const [prevHp, setPrevHp] = useState({
+    player: gameState.playerHp,
+    opponent: gameState.opponentHp,
+  });
+  if (
+    gameState.playerHp !== prevHp.player ||
+    gameState.opponentHp !== prevHp.opponent
+  ) {
+    setPrevHp({ player: gameState.playerHp, opponent: gameState.opponentHp });
+    setPlayer((prev) => ({
+      ...prev,
+      hp: gameState.playerHp,
+      stamina: gameState.playerStamina,
+    }));
+    setOpponent((prev) => ({
+      ...prev,
+      hp: gameState.opponentHp,
+      stamina: gameState.opponentStamina,
+    }));
+    setTurn(gameState.turn);
+  }
 
   // Handle Game Over in useEffect to avoid setState during render
   useEffect(() => {
@@ -78,6 +122,42 @@ export default function CombatSystem({
     }));
     setMessage("Your turn! Choose an attack.");
   }, []);
+
+  const broadcastAction = useCallback(
+    async (
+      type: "attack" | "rest",
+      result: "hit" | "miss" | "rested",
+      cost: number,
+      newPlayerHp: number,
+      newOpponentHp: number,
+      newPlayerStam: number,
+    ) => {
+      if (!isOnline || !updateRoomState || !userId) return;
+
+      const timestamp = Date.now();
+      const updates: Partial<MathArenaRoomState> = {
+        turn: isHost ? "guest" : "host",
+        [isHost ? "hostHp" : "guestHp"]: newPlayerHp,
+        [isHost ? "guestHp" : "hostHp"]: newOpponentHp,
+        [isHost ? "hostStamina" : "guestStamina"]: newPlayerStam,
+        // Passive stamina regen for the next player
+        [isHost ? "guestStamina" : "hostStamina"]: Math.min(
+          100,
+          gameState.opponentStamina + 10,
+        ),
+        lastAction: {
+          type,
+          result,
+          cost,
+          playerId: userId,
+          timestamp,
+        },
+      };
+
+      await updateRoomState(updates);
+    },
+    [isOnline, updateRoomState, userId, isHost, gameState.opponentStamina],
+  );
 
   const executeOpponentTurn = useCallback(() => {
     // Passive stamina regen for opponent
@@ -144,14 +224,45 @@ export default function CombatSystem({
     startPlayerTurn,
   ]);
 
+  // Handle Remote Actions (Animations/Messages)
   useEffect(() => {
-    if (turn === "Opponent" && !gameState.isGameOver) {
+    if (
+      isOnline &&
+      gameState.lastAction &&
+      gameState.lastAction.playerId !== userId
+    ) {
+      const action = gameState.lastAction;
+      // We only want to trigger this IF it's a new action
+      // For simplicity, we can check the timestamp
+      if (action.type === "attack") {
+        setTimeout(() => {
+          setAnimating("opponent-attack");
+          setMessage(
+            `Opponent used ${
+              action.cost === 10
+                ? "Quick Strike"
+                : action.cost === 25
+                  ? "Power Strike"
+                  : "Ultimate Move"
+            }! (${action.result.toUpperCase()})`,
+          );
+        }, 0);
+        const timer = setTimeout(() => setAnimating(null), 1000);
+        return () => clearTimeout(timer);
+      } else if (action.type === "rest") {
+        setTimeout(() => setMessage("Opponent is resting..."), 0);
+      }
+    }
+  }, [isOnline, gameState.lastAction, userId]);
+
+  useEffect(() => {
+    if (turn === "Opponent" && !gameState.isGameOver && !isOnline) {
       const timer = setTimeout(() => {
         executeOpponentTurn();
       }, 1500);
       return () => clearTimeout(timer);
     }
-  }, [turn, gameState.isGameOver, executeOpponentTurn]);
+  }, [turn, gameState.isGameOver, executeOpponentTurn, isOnline]);
 
   const handleAttack = (staminaCost: number) => {
     if (player.stamina < staminaCost) {
@@ -168,51 +279,85 @@ export default function CombatSystem({
     setTurn("Opponent");
   }, []);
 
-  const handleRest = () => {
+  const handleRest = async () => {
     setMessage("Resting... +30 Stamina, +10 HP");
+    const newHp = Math.min(player.maxHp, player.hp + 10);
+    const newStamina = Math.min(100, player.stamina + 30);
+
     setPlayer((prev) => ({
       ...prev,
-      stamina: Math.min(100, prev.stamina + 30),
-      hp: Math.min(prev.maxHp, prev.hp + 10),
+      stamina: newStamina,
+      hp: newHp,
     }));
-    setTimeout(() => {
-      startOpponentTurn();
-    }, 1000);
+
+    if (isOnline && updateRoomState) {
+      await broadcastAction(
+        "rest",
+        "rested",
+        0,
+        newHp,
+        opponent.hp,
+        newStamina,
+      );
+    } else {
+      setTimeout(() => {
+        startOpponentTurn();
+      }, 1000);
+    }
   };
 
-  const submitAnswer = (answer: number) => {
+  const submitAnswer = async (answer: number) => {
     if (!currentProblem || !selectedCost) return;
 
     if (answer === currentProblem.answer) {
       // Correct!
       const damage =
         selectedCost * (gameState.character === "Archer" ? 1.5 : 1);
+      const newOpponentHp = Math.max(0, opponent.hp - damage);
+      const newPlayerStam = Math.max(0, player.stamina - selectedCost);
+
       setAnimating("player-attack");
       setMessage("CRITICAL HIT!");
 
+      setOpponent((prev) => ({ ...prev, hp: newOpponentHp }));
+      setPlayer((prev) => ({ ...prev, stamina: newPlayerStam }));
+
+      if (isOnline) {
+        await broadcastAction(
+          "attack",
+          "hit",
+          selectedCost,
+          player.hp,
+          newOpponentHp,
+          newPlayerStam,
+        );
+      }
+
       setTimeout(() => {
-        setOpponent((prev) => {
-          const newHp = Math.max(0, prev.hp - damage);
-          return { ...prev, hp: newHp };
-        });
-        setPlayer((prev) => ({
-          ...prev,
-          stamina: Math.max(0, prev.stamina - selectedCost),
-        }));
-        startOpponentTurn();
+        if (!isOnline) startOpponentTurn();
         setCurrentProblem(null);
         setSelectedCost(null);
         setAnimating(null);
       }, 800);
     } else {
       // Wrong!
+      const newPlayerStam = Math.max(0, player.stamina - selectedCost);
       setMessage("MISS! Incorrect answer.");
+      setPlayer((prev) => ({ ...prev, stamina: newPlayerStam }));
+
+      if (isOnline) {
+        await broadcastAction(
+          "attack",
+          "miss",
+          selectedCost,
+          player.hp,
+          opponent.hp,
+          newPlayerStam,
+        );
+      }
+
       setTimeout(() => {
-        setPlayer((prev) => ({
-          ...prev,
-          stamina: Math.max(0, prev.stamina - selectedCost),
-        }));
-        startOpponentTurn();
+        if (!isOnline) startOpponentTurn();
         setCurrentProblem(null);
         setSelectedCost(null);
       }, 1500);
@@ -307,7 +452,9 @@ export default function CombatSystem({
         >
           <div className="w-full bg-neutral-900/50 p-6 rounded-3xl border border-neutral-800 backdrop-blur-sm">
             <div className="flex justify-between mb-2 font-bold">
-              <span>OPPONENT ({gameState.opponentCharacter})</span>
+              <span className="uppercase tracking-tighter">
+                {opponentName} ({gameState.opponentCharacter})
+              </span>
               <span
                 className={
                   opponent.hp < opponent.maxHp * 0.3
@@ -352,8 +499,10 @@ export default function CombatSystem({
       </div>
 
       {/* Message Area */}
-      <div className="mb-8 text-center bg-black/40 py-4 rounded-2xl border border-white/5">
-        <p className="text-2xl font-bold animate-pulse text-white">{message}</p>
+      <div className="mb-8 text-center bg-slate-900/60 py-4 rounded-2xl border border-sky-500/20 backdrop-blur-md">
+        <p className="text-2xl font-black italic uppercase tracking-widest animate-pulse text-sky-300">
+          {message}
+        </p>
       </div>
 
       {/* Interaction Area */}
@@ -474,8 +623,8 @@ export default function CombatSystem({
               </button>
             </div>
           ) : (
-            <div className="w-full max-w-xl text-center">
-              <div className="text-4xl font-black mb-12 text-blue-400 leading-tight bg-neutral-800/50 p-6 rounded-2xl border border-blue-500/20 shadow-lg inline-block min-w-full">
+            <div className="w-full max-w-2xl text-center">
+              <div className="text-2xl sm:text-4xl font-black mb-8 text-sky-400 leading-tight bg-slate-950/80 p-8 sm:p-12 rounded-[2.5rem] border-4 border-sky-500/30 shadow-[0_0_40px_rgba(14,165,233,0.3)] inline-block min-w-full overflow-hidden wrap-break-word whitespace-normal">
                 <BlockMath math={currentProblem.question} />
               </div>
               <div className="grid grid-cols-2 gap-4">

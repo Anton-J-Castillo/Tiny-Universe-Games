@@ -26,7 +26,7 @@ export function UltimateBoard({
   };
 
   return (
-    <div className="grid grid-cols-3 gap-4 p-4 bg-white/5 rounded-[2rem] border border-white/10 shadow-2xl backdrop-blur-md aspect-square w-full max-w-[600px]">
+    <div className="grid grid-cols-3 gap-4 p-4 bg-white/5 rounded-[2rem] border border-white/10 shadow-2xl backdrop-blur-md aspect-square w-full mx-auto">
       {board.map((smallBoard, bigIdx) => {
         const winner = getBoardWinner(bigIdx);
         const isActive =
@@ -61,8 +61,8 @@ export function UltimateBoard({
                     cell === "X"
                       ? "text-nexus-blue drop-shadow-[0_0_8px_rgba(0,100,255,0.5)]"
                       : cell === "O"
-                      ? "text-nexus-violet drop-shadow-[0_0_8px_rgba(168,85,247,0.5)]"
-                      : ""
+                        ? "text-nexus-violet drop-shadow-[0_0_8px_rgba(168,85,247,0.5)]"
+                        : ""
                   }
                 `}
               >
@@ -93,8 +93,8 @@ export function UltimateBoard({
                     winner === "X"
                       ? "bg-nexus-blue/10"
                       : winner === "O"
-                      ? "bg-nexus-violet/10"
-                      : "bg-white/5"
+                        ? "bg-nexus-violet/10"
+                        : "bg-white/5"
                   }
                 `}
               >
@@ -103,8 +103,8 @@ export function UltimateBoard({
                     winner === "X"
                       ? "text-nexus-blue/80"
                       : winner === "O"
-                      ? "text-nexus-violet/80"
-                      : "text-gray-500/50"
+                        ? "text-nexus-violet/80"
+                        : "text-gray-500/50"
                   }`}
                 >
                   {winner === "X" ? (

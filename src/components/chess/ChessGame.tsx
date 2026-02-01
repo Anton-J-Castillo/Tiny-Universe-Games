@@ -59,9 +59,11 @@ export default function ChessGame() {
   // Derived
   const phase = useMemo<MatchPhase>(() => {
     if (mode === "CPU") return "PLAYING";
+    // If we've reached PLAYING status, stay there even if players flicker
+    if (dbRoom?.status === "PLAYING") return "PLAYING";
+    if (dbRoom?.status === "FINISHED") return "RESULT";
     if (!dbRoom || internalSearching) return "SEARCHING";
-    if (dbPlayers.length < 2) return "SEARCHING";
-    if (dbRoom.status === "FINISHED") return "RESULT";
+    if (dbPlayers.length < 2 && mode === "ONLINE") return "SEARCHING";
     return "PLAYING";
   }, [mode, dbRoom, internalSearching, dbPlayers.length]);
 
@@ -99,6 +101,7 @@ export default function ChessGame() {
           [dbPlayers[1].user_id]: 0,
         },
       });
+      updateRoomStatus("PLAYING");
     }
   }, [dbRoom, mode, userId, dbPlayers, updateRoomState]);
 
@@ -199,7 +202,7 @@ export default function ChessGame() {
               onClick={() => {
                 setMode("ONLINE");
                 setInternalSearching(true);
-                findOrCreateMatch().then(() => setInternalSearching(false));
+                findOrCreateMatch().finally(() => setInternalSearching(false));
               }}
               className="group relative p-10 bg-card border-4 border-kid-purple rounded-3xl flex flex-col items-center gap-4 transition-all hover:scale-105 shadow-xl"
             >
@@ -290,8 +293,8 @@ export default function ChessGame() {
         </div>
       </div>
 
-      <div className="w-full flex-1 flex items-center justify-center relative">
-        <div className="w-full max-w-[850px] aspect-square transform scale-110">
+      <div className="flex-1 w-full flex items-center justify-center relative p-4 sm:p-8">
+        <div className="w-full max-w-[800px] aspect-square shadow-4xl rounded-xl overflow-hidden border border-white/5 bg-card/10">
           <ChessBoard
             chess={currentChess}
             board={currentChess.board()}

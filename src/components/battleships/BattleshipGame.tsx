@@ -55,7 +55,7 @@ export default function BattleshipGame() {
     { r: number; c: number }[]
   >([]);
   const [localIsMyTurn, setLocalIsMyTurn] = useState(true);
-  const [localPhase, setLocalPhase] = useState<GamePhase>("PLACEMENT");
+  const [localPhase, setLocalPhase] = useState<GamePhase>("HUB");
 
   // Multiplayer
   const {
@@ -65,6 +65,7 @@ export default function BattleshipGame() {
     findOrCreateMatch,
     joinOrCreateRoom,
     updateRoomState,
+    setPlayerMetadata,
   } = useSupabaseGame<BattleshipRoomState, { ships: Ship[] }>(
     "battleships",
     userId,
@@ -91,25 +92,22 @@ export default function BattleshipGame() {
     return dbPlayers.find((p) => p.user_id !== userId) || null;
   }, [mode, dbPlayers, userId]);
 
-  // Enhanced unplaced ships logic
   const unplacedShips = useMemo(() => {
     const ships =
       mode === "CPU"
         ? localMyShips
         : dbPlayers.find((p) => p.user_id === userId)?.metadata?.ships || [];
 
-    const placedCounts: Record<string, number> = {};
+    const placedTypesCount: Record<string, number> = {};
     ships.forEach((s) => {
-      const key = `${s.type}-${s.length}`;
-      placedCounts[key] = (placedCounts[key] || 0) + 1;
+      placedTypesCount[s.type] = (placedTypesCount[s.type] || 0) + 1;
     });
 
     const unplaced: typeof SHIPS_CONFIG = [];
-    const internalCounts: Record<string, number> = {};
+    const configCounts: Record<string, number> = {};
     SHIPS_CONFIG.forEach((config) => {
-      const key = `${config.type}-${config.length}`;
-      internalCounts[key] = (internalCounts[key] || 0) + 1;
-      if (internalCounts[key] > (placedCounts[key] || 0)) {
+      configCounts[config.type] = (configCounts[config.type] || 0) + 1;
+      if (configCounts[config.type] > (placedTypesCount[config.type] || 0)) {
         unplaced.push(config);
       }
     });
@@ -122,6 +120,43 @@ export default function BattleshipGame() {
     width: number;
   } | null>(null);
   const [isHorizontal, setIsHorizontal] = useState(true);
+
+  // Online Derived States
+  const myShips = useMemo(() => {
+    if (mode === "CPU") return localMyShips;
+    return dbPlayers.find((p) => p.user_id === userId)?.metadata?.ships || [];
+  }, [mode, localMyShips, dbPlayers, userId]);
+
+  const oppShips = useMemo(() => {
+    if (mode === "CPU") return localCpuShips;
+    return opponent?.metadata?.ships || [];
+  }, [mode, localCpuShips, opponent]);
+
+  const myHits = useMemo(() => {
+    if (mode === "CPU") return localMyHits;
+    return dbRoom?.state?.hits?.[userId] || [];
+  }, [mode, localMyHits, dbRoom?.state?.hits, userId]);
+
+  const myMisses = useMemo(() => {
+    if (mode === "CPU") return localMyMisses;
+    return dbRoom?.state?.misses?.[userId] || [];
+  }, [mode, localMyMisses, dbRoom?.state?.misses, userId]);
+
+  const oppHits = useMemo(() => {
+    if (mode === "CPU") return localCpuHits;
+    return dbRoom?.state?.hits?.[opponent?.user_id || ""] || [];
+  }, [mode, localCpuHits, dbRoom?.state?.hits, opponent]);
+
+  const oppMisses = useMemo(() => {
+    if (mode === "CPU") return localCpuMisses;
+    return dbRoom?.state?.misses?.[opponent?.user_id || ""] || [];
+  }, [mode, localCpuMisses, dbRoom?.state?.misses, opponent]);
+
+  const isMyTurn = useMemo(() => {
+    if (mode === "CPU") return localIsMyTurn;
+    if (!dbRoom?.state?.myTurnUserId) return dbRoom?.host_id === userId;
+    return dbRoom.state.myTurnUserId === userId;
+  }, [mode, localIsMyTurn, dbRoom, userId]);
 
   const generateRandomBoard = useCallback((): Ship[] => {
     const ships: Ship[] = [];
@@ -161,10 +196,7 @@ export default function BattleshipGame() {
       width: number,
       horizontal: boolean,
     ) => {
-      const ships =
-        mode === "CPU"
-          ? localMyShips
-          : dbPlayers.find((p) => p.user_id === userId)?.metadata?.ships || [];
+      const ships = myShips;
 
       if (!isValidPlacement(ships, r, c, length, width, horizontal))
         return false;
@@ -188,10 +220,15 @@ export default function BattleshipGame() {
           setLocalCpuShips(cpuShips);
           setLocalPhase("BATTLE");
         }
+      } else {
+        setPlayerMetadata({ ships: newShips });
       }
+
+      // Clear dragging state after placement
+      setDraggedShip(null);
       return true;
     },
-    [mode, localMyShips, dbPlayers, userId, generateRandomBoard],
+    [mode, myShips, generateRandomBoard, setPlayerMetadata],
   );
 
   const cpuAttack = useCallback(() => {
@@ -236,17 +273,17 @@ export default function BattleshipGame() {
 
   const handleAttack = useCallback(
     (r: number, c: number) => {
-      if (phase !== "BATTLE" || !localIsMyTurn) return;
+      if (phase !== "BATTLE" || !isMyTurn) return;
 
       if (mode === "CPU") {
         if (
-          localMyHits.some((h) => h.r === r && h.c === c) ||
-          localMyMisses.some((m) => m.r === r && m.c === c)
+          myHits.some((h) => h.r === r && h.c === c) ||
+          myMisses.some((m) => m.r === r && m.c === c)
         )
           return;
 
         let hit = false;
-        const newCpuShips = localCpuShips.map((s) => {
+        const newCpuShips = oppShips.map((s) => {
           if (s.positions.some((p) => p.r === r && p.c === c)) {
             hit = true;
             const updatedHits = s.hits + 1;
@@ -264,10 +301,104 @@ export default function BattleshipGame() {
           setLocalMyMisses((prev) => [...prev, { r, c }]);
           setLocalIsMyTurn(false);
         }
+      } else {
+        // ONLINE ATTACK
+        if (!opponent || !dbRoom) return;
+        if (
+          myHits.some((h) => h.r === r && h.c === c) ||
+          myMisses.some((m) => m.r === r && m.c === c)
+        )
+          return;
+
+        let hit = false;
+        const oppCurrentShips = oppShips;
+        const hitShipIdx = oppCurrentShips.findIndex((s) =>
+          s.positions.some((p) => p.r === r && p.c === c),
+        );
+
+        if (hitShipIdx !== -1) {
+          hit = true;
+        }
+
+        const newHits = [...myHits, { r, c }];
+        const newMisses = [...myMisses, { r, c }];
+
+        const nextTurnUserId = hit ? userId : opponent.user_id;
+
+        updateRoomState({
+          hits: {
+            ...dbRoom.state?.hits,
+            [userId]: hit ? newHits : myHits,
+          },
+          misses: {
+            ...dbRoom.state?.misses,
+            [userId]: hit ? myMisses : newMisses,
+          },
+          myTurnUserId: nextTurnUserId,
+        });
+
+        // Check for Win condition (Online)
+        if (hit) {
+          // Calculate total hits needed
+          const totalTargetHits = oppCurrentShips.reduce(
+            (acc, s) => acc + s.length,
+            0,
+          );
+          if (newHits.length >= totalTargetHits) {
+            // Check if all ships are actually sunk by checking every position
+            const allPositions = oppCurrentShips.flatMap((s) => s.positions);
+            const allHit = allPositions.every((pos) =>
+              newHits.some((h) => h.r === pos.r && h.c === pos.c),
+            );
+            if (allHit) {
+              updateRoomState({
+                status: "FINISHED",
+                winnerId: userId,
+              });
+            }
+          }
+        }
       }
     },
-    [phase, localIsMyTurn, mode, localMyHits, localMyMisses, localCpuShips],
+    [
+      phase,
+      isMyTurn,
+      mode,
+      myHits,
+      myMisses,
+      oppShips,
+      opponent,
+      dbRoom,
+      userId,
+      updateRoomState,
+    ],
   );
+
+  // Online Phase Transition: Host checks if both players ready
+  useEffect(() => {
+    if (
+      mode === "ONLINE" &&
+      dbRoom?.status === "LOBBY" &&
+      dbRoom.host_id === userId &&
+      dbPlayers.length === 2
+    ) {
+      const allReady = dbPlayers.every(
+        (p) =>
+          p.metadata?.ships && p.metadata.ships.length === SHIPS_CONFIG.length,
+      );
+
+      if (allReady) {
+        // Initialize room state for battle
+        updateRoomState({
+          status: "PLAYING",
+          myTurnUserId: dbRoom.host_id,
+          hits: { [dbPlayers[0].user_id]: [], [dbPlayers[1].user_id]: [] },
+          misses: { [dbPlayers[0].user_id]: [], [dbPlayers[1].user_id]: [] },
+          scores: { [dbPlayers[0].user_id]: 0, [dbPlayers[1].user_id]: 0 },
+        });
+      }
+    }
+  }, [mode, dbRoom, dbPlayers, userId, updateRoomState]);
 
   // Initialize scores
   useEffect(() => {
@@ -380,7 +511,7 @@ export default function BattleshipGame() {
       <div className="flex flex-col items-center justify-center min-h-[80vh] gap-12 text-center p-12">
         <div className="w-32 h-32 border-8 border-nexus-cyan border-t-transparent rounded-full animate-spin shadow-[0_0_50px_rgba(0,210,255,0.2)]" />
         <h2 className="text-6xl font-black italic tracking-tighter animate-pulse uppercase">
-          Searching Multiverse...
+          {dbPlayers.length >= 2 ? "Match Found!" : "Searching Multiverse..."}
         </h2>
         <button
           onClick={() => setMode(null)}
@@ -413,7 +544,7 @@ export default function BattleshipGame() {
             onClick={() => setIsHorizontal(!isHorizontal)}
             className="w-full sm:w-auto px-6 sm:px-10 py-3 sm:py-4 bg-nexus-cyan text-black rounded-xl sm:rounded-2xl text-[10px] sm:text-xs font-black uppercase tracking-[0.2em] shadow-2xl hover:scale-105 active:scale-95 transition-all z-10 order-3 sm:order-0"
           >
-            Rotate: {isHorizontal ? "Vertical" : "Horizontal"}
+            Align: {isHorizontal ? "H (Horizontal)" : "V (Vertical)"}
           </button>
         </div>
 
@@ -421,7 +552,7 @@ export default function BattleshipGame() {
           <div className="flex items-center justify-center p-12 bg-card rounded-[3.5rem] border-4 border-border shadow-xl relative overflow-hidden">
             <div className="w-full max-w-[850px] transform scale-110">
               <BattleshipBoard
-                ships={localMyShips}
+                ships={myShips}
                 hits={[]}
                 misses={[]}
                 isPlacementMode
@@ -435,9 +566,15 @@ export default function BattleshipGame() {
           <div className="h-full">
             <ShipDock
               unplacedShips={unplacedShips}
-              onDragStart={(type, length, width) =>
-                setDraggedShip({ type, length, width })
-              }
+              onShipDragStart={(
+                e: React.DragEvent,
+                type: ShipType,
+                length: number,
+                width: number,
+              ) => {
+                e.dataTransfer.setData("text/plain", type);
+                setDraggedShip({ type, length, width });
+              }}
               onSelect={(type, length, width) =>
                 setDraggedShip({ type, length, width })
               }
@@ -481,9 +618,9 @@ export default function BattleshipGame() {
                   COMBAT STATUS
                 </span>
                 <span
-                  className={`text-base sm:text-xl font-black italic uppercase tracking-widest ${localIsMyTurn ? "text-green-400" : "text-red-400 opacity-50 blur-[1px]"}`}
+                  className={`text-base sm:text-xl font-black italic uppercase tracking-widest ${isMyTurn ? "text-green-400" : "text-red-400 opacity-50 blur-[1px]"}`}
                 >
-                  {localIsMyTurn ? "Your Strike" : "Echo Location..."}
+                  {isMyTurn ? "Your Strike" : "Echo Location..."}
                 </span>
               </div>
               <div className="h-8 sm:h-12 w-px bg-white/10" />
@@ -527,13 +664,13 @@ export default function BattleshipGame() {
             <div className="w-full max-w-[800px] p-6 bg-red-500/5 rounded-[3.5rem] border border-red-500/10 shadow-2xl relative overflow-hidden">
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(239,68,68,0.05),transparent)] pointer-events-none" />
               <BattleshipBoard
-                ships={localCpuShips}
-                hits={localMyHits}
-                misses={localMyMisses}
+                ships={oppShips}
+                hits={myHits}
+                misses={myMisses}
                 showShips={false}
                 onCellClick={handleAttack}
                 disabled={
-                  !localIsMyTurn || (mode === "ONLINE" && dbPlayers.length < 2)
+                  !isMyTurn || (mode === "ONLINE" && dbPlayers.length < 2)
                 }
               />
             </div>
@@ -553,9 +690,9 @@ export default function BattleshipGame() {
             <div className="w-full max-w-[800px] p-6 bg-nexus-cyan/5 rounded-[3.5rem] border border-nexus-cyan/10 shadow-2xl relative overflow-hidden opacity-80 scale-95">
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(0,210,255,0.05),transparent)] pointer-events-none" />
               <BattleshipBoard
-                ships={localMyShips}
-                hits={localCpuHits}
-                misses={localCpuMisses}
+                ships={myShips}
+                hits={oppHits}
+                misses={oppMisses}
                 showShips={true}
                 disabled
               />

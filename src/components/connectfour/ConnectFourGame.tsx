@@ -137,7 +137,7 @@ export default function ConnectFourGame() {
         },
       });
     }
-  }, [dbRoom, mode, userId, dbPlayers, updateRoomState]);
+  }, [dbRoom, mode, userId, dbPlayers, updateRoom]);
 
   // --- Rematch Logic (Host Only) ---
   useEffect(() => {
@@ -345,7 +345,7 @@ export default function ConnectFourGame() {
           <div className="absolute inset-4 border-8 border-yellow-500 border-b-transparent rounded-full animate-spin-slow shadow-[0_0_50px_rgba(234,179,8,0.3)]" />
         </div>
         <h2 className="text-6xl font-black italic tracking-tighter animate-pulse uppercase">
-          Scanning Multiverse...
+          {dbPlayers.length >= 2 ? "Match Found!" : "Scanning Multiverse..."}
         </h2>
         <button
           onClick={() => setMode(null)}

@@ -224,11 +224,11 @@ export function useSupabaseGame<
             .from("game_players")
             .update({ last_seen_at: new Date().toISOString() })
             .match({ room_id: roomData!.id, user_id: userId });
-        }, 3000); // Tightened: 5s -> 3s
+        }, 5000); // Relaxed: 3s -> 5s
 
         // 5. Inactivity Check & Host Migration (Run by all players to detect dead host)
         inactivityCheckIntervalRef.current = setInterval(async () => {
-          const tenSecondsAgo = new Date(Date.now() - 10000).toISOString(); // Tightened: 15s -> 10s
+          const twentySecondsAgo = new Date(Date.now() - 20000).toISOString(); // Relaxed: 10s -> 20s
 
           // Get latest room and players to check for host health
           const { data: dbRoom } = await supabase
@@ -244,7 +244,7 @@ export function useSupabaseGame<
             .from("game_players")
             .delete()
             .eq("room_id", roomData!.id)
-            .lt("last_seen_at", tenSecondsAgo) // Use tightened threshold
+            .lt("last_seen_at", twentySecondsAgo) // Use relaxed threshold
             .neq("user_id", userId);
 
           // Refresh players list count to see if room is empty
@@ -267,13 +267,13 @@ export function useSupabaseGame<
             .match({ room_id: roomData!.id, user_id: dbRoom.host_id })
             .single();
 
-          if (!hostPlayer || hostPlayer.last_seen_at < tenSecondsAgo) {
+          if (!hostPlayer || hostPlayer.last_seen_at < twentySecondsAgo) {
             // Find oldest active player to be new host
             const { data: playersList } = await supabase
               .from("game_players")
               .select("user_id")
               .eq("room_id", roomData!.id)
-              .gt("last_seen_at", tenSecondsAgo) // Use tightened threshold
+              .gt("last_seen_at", twentySecondsAgo) // Use relaxed threshold
               .order("last_seen_at", { ascending: true })
               .limit(1);
 

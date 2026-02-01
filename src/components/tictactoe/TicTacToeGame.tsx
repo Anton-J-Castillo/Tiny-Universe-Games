@@ -270,7 +270,7 @@ export default function TicTacToeGame() {
       <div className="flex flex-col items-center justify-center min-h-[85vh] gap-12 text-center p-12">
         <div className="w-32 h-32 border-8 border-nexus-cyan border-t-transparent rounded-full animate-spin shadow-[0_0_50px_rgba(0,210,255,0.2)]" />
         <h2 className="text-6xl font-black italic tracking-tighter animate-pulse uppercase">
-          Searching Multiverse...
+          {dbPlayers.length >= 2 ? "Match Found!" : "Searching Multiverse..."}
         </h2>
         <button
           onClick={() => setMode(null)}

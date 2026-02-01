@@ -84,7 +84,7 @@ export default function InfiltratorGameUI({
     { id: string; first: string; second: string; solved: boolean }[]
   >([]);
   const [selectedFirstHalf, setSelectedFirstHalf] = useState<string | null>(
-    null
+    null,
   );
   const [shuffledSecondHalves, setShuffledSecondHalves] = useState<
     { id: string; text: string }[]
@@ -94,12 +94,14 @@ export default function InfiltratorGameUI({
   const [isSpectating, setIsSpectating] = useState(false);
   const [spectateTargetId, setSpectateTargetId] = useState<string | null>(null);
 
-  const alivePlayers = room.players.filter((p) => !p.isDead && p.id !== me.id);
+  const alivePlayers = (room.players || []).filter(
+    (p) => !p.isDead && p.id !== me.id,
+  );
 
   const handleSpectateNext = () => {
     if (alivePlayers.length === 0) return;
     const currentIndex = alivePlayers.findIndex(
-      (p) => p.id === spectateTargetId
+      (p) => p.id === spectateTargetId,
     );
     const nextIndex = (currentIndex + 1) % alivePlayers.length;
     setSpectateTargetId(alivePlayers[nextIndex].id);
@@ -108,7 +110,7 @@ export default function InfiltratorGameUI({
   const handleSpectatePrev = () => {
     if (alivePlayers.length === 0) return;
     const currentIndex = alivePlayers.findIndex(
-      (p) => p.id === spectateTargetId
+      (p) => p.id === spectateTargetId,
     );
     const prevIndex =
       (currentIndex - 1 + alivePlayers.length) % alivePlayers.length;
@@ -124,7 +126,7 @@ export default function InfiltratorGameUI({
   React.useEffect(() => {
     if (scanTarget) {
       const targetStillHere = room.players.find(
-        (p) => p.id === scanTarget && p.currentRoom === me.currentRoom
+        (p) => p.id === scanTarget && p.currentRoom === me.currentRoom,
       );
       if (!targetStillHere && !hasWastedAbilityRef.current) {
         // Target lost! Failed scan.
@@ -186,7 +188,7 @@ export default function InfiltratorGameUI({
     if (scanProgress >= 100 && scanTarget) {
       console.log(
         "SCAN COMPLETED in UI, calling onAction for target:",
-        scanTarget
+        scanTarget,
       );
       onAction("USE_ABILITY", scanTarget);
       setScanTarget(null);
@@ -245,7 +247,7 @@ export default function InfiltratorGameUI({
     if (activeTask?.type === "auth") {
       const target = Array.from(
         { length: 8 },
-        () => authIcons[Math.floor(Math.random() * authIcons.length)]
+        () => authIcons[Math.floor(Math.random() * authIcons.length)],
       );
       setTargetAuth(target);
       setAuthSequence([]);
@@ -279,7 +281,7 @@ export default function InfiltratorGameUI({
       setShuffledSecondHalves(
         [...pairs]
           .map((p) => ({ id: p.id, text: p.second }))
-          .sort(() => 0.5 - Math.random())
+          .sort(() => 0.5 - Math.random()),
       );
       setSelectedFirstHalf(null);
     } else {
@@ -303,7 +305,7 @@ export default function InfiltratorGameUI({
           "WAIT",
         ];
         setInstructCurrentAction(
-          actions[Math.floor(Math.random() * actions.length)]
+          actions[Math.floor(Math.random() * actions.length)],
         );
       }
     }
@@ -338,7 +340,7 @@ export default function InfiltratorGameUI({
     const start = ROOM_POSITIONS[me.currentRoom];
     const end = ROOM_POSITIONS[roomName];
     const dist = Math.sqrt(
-      Math.pow(end.x - start.x, 2) + Math.pow(end.y - start.y, 2)
+      Math.pow(end.x - start.x, 2) + Math.pow(end.y - start.y, 2),
     );
     const travelTime = Math.max(2000, dist * 1500); // 2-8 seconds depending on distance
 
@@ -365,7 +367,7 @@ export default function InfiltratorGameUI({
         !isEvil
       ) {
         console.log(
-          "Movement blocked: Good team cannot move during Lights Out"
+          "Movement blocked: Good team cannot move during Lights Out",
         );
         return;
       }
@@ -375,7 +377,8 @@ export default function InfiltratorGameUI({
 
   // Filter players in the same room (EXCLUDING self)
   const localPlayers = room.players.filter(
-    (p: InfiltratorPlayer) => p.currentRoom === me.currentRoom && p.id !== me.id
+    (p: InfiltratorPlayer) =>
+      p.currentRoom === me.currentRoom && p.id !== me.id,
   );
 
   // Tasks for this specific room
@@ -503,7 +506,7 @@ export default function InfiltratorGameUI({
                   },
                 ].map((roomNode) => {
                   const playerCount = room.players.filter(
-                    (p) => p.currentRoom === roomNode.name && !p.isDead
+                    (p) => p.currentRoom === roomNode.name && !p.isDead,
                   ).length;
 
                   return (
@@ -615,8 +618,8 @@ export default function InfiltratorGameUI({
                         task.completed
                           ? "bg-green-500/10 border-green-500/20 opacity-50 cursor-default"
                           : me.isDead || isSpectating
-                          ? "bg-white/5 border-white/5 opacity-50 cursor-default"
-                          : "bg-white/5 border-white/10 hover:border-nexus-blue hover:bg-white/10 active:scale-95"
+                            ? "bg-white/5 border-white/5 opacity-50 cursor-default"
+                            : "bg-white/5 border-white/10 hover:border-nexus-blue hover:bg-white/10 active:scale-95"
                       }`}
                     >
                       <div
@@ -692,7 +695,7 @@ export default function InfiltratorGameUI({
             initial={{ x: -256 }}
             animate={{ x: 0 }}
             exit={{ x: -256 }}
-            className="w-64 bg-nexus-dark border-r border-white/10 p-4 flex flex-col gap-6 z-20 absolute left-0 top-0 h-full backdrop-blur-xl bg-nexus-dark/80"
+            className="w-64 border-r border-white/10 p-4 flex flex-col gap-6 z-20 absolute left-0 top-0 h-full backdrop-blur-xl bg-nexus-dark/80"
           >
             <button
               onClick={() =>
@@ -752,7 +755,7 @@ export default function InfiltratorGameUI({
                           );
                         }, 0) /
                           (room.tasksNeeded || 1)) *
-                          100
+                          100,
                       )}%`,
                     }}
                     transition={{ duration: 1 }}
@@ -995,7 +998,7 @@ export default function InfiltratorGameUI({
                         onMouseMove={(e) => {
                           const target = e.currentTarget;
                           const currentOpacity = parseFloat(
-                            target.style.opacity || "1"
+                            target.style.opacity || "1",
                           );
                           if (currentOpacity > 0.05) {
                             target.style.opacity = (
@@ -1045,17 +1048,17 @@ export default function InfiltratorGameUI({
                                 if (btn.style.backgroundColor === color) return;
                                 btn.style.backgroundColor = color;
                                 btn.classList.add(
-                                  "shadow-[0_0_15px_" + color + "]"
+                                  "shadow-[0_0_15px_" + color + "]",
                                 );
 
                                 // Check if all are connected
                                 const allDots = Array.from(
                                   btn.parentElement?.parentElement?.parentElement?.querySelectorAll(
-                                    "button"
-                                  ) || []
+                                    "button",
+                                  ) || [],
                                 );
                                 const allConnected = allDots.every(
-                                  (b) => b.style.backgroundColor !== ""
+                                  (b) => b.style.backgroundColor !== "",
                                 );
 
                                 if (allConnected && allDots.length === 6) {
@@ -1073,7 +1076,7 @@ export default function InfiltratorGameUI({
                             style={{ backgroundColor: color }}
                           />
                         </div>
-                      )
+                      ),
                     )}
                   </div>
                 )}
@@ -1174,7 +1177,7 @@ export default function InfiltratorGameUI({
                         if (instructCurrentAction === "HOLD") {
                           holdTimerRef.current = setTimeout(
                             () => handleInstructAction("HOLD"),
-                            2000
+                            2000,
                           );
                         }
                       }}
@@ -1222,8 +1225,8 @@ export default function InfiltratorGameUI({
                               pair.solved
                                 ? "bg-green-500/10 border-green-500/20 text-green-500/50"
                                 : selectedFirstHalf === pair.id
-                                ? "bg-nexus-blue border-nexus-blue text-white shadow-[0_0_20px_rgba(59,130,246,0.5)]"
-                                : "bg-white/5 border-white/10 text-white hover:bg-white/10"
+                                  ? "bg-nexus-blue border-nexus-blue text-white shadow-[0_0_20px_rgba(59,130,246,0.5)]"
+                                  : "bg-white/5 border-white/10 text-white hover:bg-white/10"
                             }`}
                           >
                             {pair.first}_
@@ -1252,7 +1255,7 @@ export default function InfiltratorGameUI({
                                   const nextPairs = wordPairs.map((p) =>
                                     p.id === half.id
                                       ? { ...p, solved: true }
-                                      : p
+                                      : p,
                                   );
                                   setWordPairs(nextPairs);
                                   setSelectedFirstHalf(null);
@@ -1409,8 +1412,8 @@ export default function InfiltratorGameUI({
                   room.readyPlayers.includes(me.id)
                     ? "bg-gray-500/20 text-gray-500 border border-white/10 cursor-wait"
                     : me.role === "INFILTRATOR" || me.role === "ASSASSIN"
-                    ? "bg-red-500 hover:bg-red-600 text-white shadow-[0_0_40px_rgba(239,68,68,0.2)]"
-                    : "bg-nexus-blue hover:bg-blue-600 text-white shadow-[0_0_40px_rgba(59,130,246,0.2)]"
+                      ? "bg-red-500 hover:bg-red-600 text-white shadow-[0_0_40px_rgba(239,68,68,0.2)]"
+                      : "bg-nexus-blue hover:bg-blue-600 text-white shadow-[0_0_40px_rgba(59,130,246,0.2)]"
                 }`}
               >
                 {room.readyPlayers.includes(me.id)
@@ -1557,10 +1560,10 @@ export default function InfiltratorGameUI({
                       {me.role === "SEER"
                         ? "Scan"
                         : me.role === "DOCTOR"
-                        ? "Shield"
-                        : me.role === "INFILTRATOR"
-                        ? "Kill"
-                        : "Ability"}
+                          ? "Shield"
+                          : me.role === "INFILTRATOR"
+                            ? "Kill"
+                            : "Ability"}
                     </span>
                   </motion.button>
                 )}
@@ -1623,8 +1626,8 @@ export default function InfiltratorGameUI({
               {notification.type === "SYSTEM"
                 ? "⚠️"
                 : notification.isDropped
-                ? "📢"
-                : "📨"}
+                  ? "📢"
+                  : "📨"}
             </div>
             <div className="flex-1">
               <h4
@@ -1637,8 +1640,8 @@ export default function InfiltratorGameUI({
                 {notification.type === "SYSTEM"
                   ? "System Alert"
                   : notification.isDropped
-                  ? "Dropped Note Found"
-                  : "Encrypted Signal"}
+                    ? "Dropped Note Found"
+                    : "Encrypted Signal"}
               </h4>
               <p className="text-sm font-medium text-gray-200 leading-relaxed italic">
                 &quot;{notification.message}&quot;
@@ -1806,7 +1809,7 @@ export default function InfiltratorGameUI({
                           me.role === "SHAMAN"
                             ? me.spellTargetId
                             : room.players.find(
-                                (p) => p.spellTargetId === me.id
+                                (p) => p.spellTargetId === me.id,
                               )?.id;
                         if (targetId) {
                           onAction("SHAMAN_MESSAGE", {
@@ -2190,7 +2193,7 @@ export default function InfiltratorGameUI({
                 <div className="grid grid-cols-1 gap-3">
                   {room.players.map((p) => {
                     const voteCount = Object.values(room.votes || {}).filter(
-                      (v) => v === p.id
+                      (v) => v === p.id,
                     ).length;
                     const hasVoted = !!(room.votes || {})[me.id];
                     const amIVotingForThis = (room.votes || {})[me.id] === p.id;
@@ -2208,8 +2211,8 @@ export default function InfiltratorGameUI({
                           p.isDead
                             ? "bg-red-900/10 border-red-500/20 opacity-40 grayscale"
                             : amIVotingForThis
-                            ? "bg-red-500/20 border-red-500 shadow-[0_0_30px_rgba(239,68,68,0.2)]"
-                            : "bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20"
+                              ? "bg-red-500/20 border-red-500 shadow-[0_0_30px_rgba(239,68,68,0.2)]"
+                              : "bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20"
                         }`}
                       >
                         <div
@@ -2293,7 +2296,7 @@ export default function InfiltratorGameUI({
                     room.messages.map((msg) => {
                       const isMe = msg.senderId === me.id;
                       const sender = room.players.find(
-                        (p) => p.id === msg.senderId
+                        (p) => p.id === msg.senderId,
                       );
                       return (
                         <motion.div
@@ -2566,7 +2569,7 @@ export default function InfiltratorGameUI({
                     .reverse()
                     .map((log, idx) => {
                       const p = room.players.find(
-                        (pl) => pl.id === log.playerId
+                        (pl) => pl.id === log.playerId,
                       );
                       return (
                         <div

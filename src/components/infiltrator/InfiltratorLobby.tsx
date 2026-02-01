@@ -13,6 +13,7 @@ interface InfiltratorLobbyProps {
   onSettings?: (settings: {
     forcedRoles: Record<string, InfiltratorRole>;
   }) => void;
+  onReady?: (isReady: boolean) => void;
   room?: InfiltratorRoom;
   me?: InfiltratorPlayer;
   username?: string;
@@ -26,6 +27,7 @@ export default function InfiltratorLobby({
   onStart,
   onLeave,
   onSettings,
+  onReady,
   room,
   me,
   username,
@@ -279,9 +281,20 @@ export default function InfiltratorLobby({
               </button>
             </div>
           ) : (
-            <div className="px-8 py-4 bg-white/10 text-gray-400 font-bold uppercase tracking-widest rounded-full animate-pulse">
-              Waiting for Commander...
-            </div>
+            <button
+              onClick={() =>
+                onReady?.(!room?.readyPlayers.includes(me?.id || ""))
+              }
+              className={`px-8 py-4 font-black uppercase tracking-widest rounded-full transition-all ${
+                room?.readyPlayers.includes(me?.id || "")
+                  ? "bg-green-500 text-white shadow-[0_0_20px_rgba(34,197,94,0.5)]"
+                  : "bg-white/10 text-gray-400 hover:bg-white/20"
+              }`}
+            >
+              {room?.readyPlayers.includes(me?.id || "")
+                ? "✓ READY"
+                : "SIGNAL READY"}
+            </button>
           )}
         </div>
 
@@ -297,13 +310,26 @@ export default function InfiltratorLobby({
                 </div>
               )}
               <div
-                className="w-24 h-24 rounded-full border-4 flex items-center justify-center text-4xl shadow-xl"
+                className={`w-24 h-24 rounded-full border-4 flex items-center justify-center text-4xl shadow-xl transition-all ${
+                  room?.readyPlayers.includes(player.id)
+                    ? "shadow-green-500/50 scale-105"
+                    : ""
+                }`}
                 style={{
-                  borderColor: player.color,
-                  backgroundColor: `${player.color}20`,
+                  borderColor: room?.readyPlayers.includes(player.id)
+                    ? "#22c55e"
+                    : player.color,
+                  backgroundColor: room?.readyPlayers.includes(player.id)
+                    ? "#22c55e20"
+                    : `${player.color}20`,
                 }}
               >
                 {player.avatarId <= 4 ? "👨‍🚀" : "👩‍🚀"}
+                {room?.readyPlayers.includes(player.id) && (
+                  <div className="absolute -bottom-2 -right-2 bg-green-500 text-white w-8 h-8 rounded-full flex items-center justify-center text-sm border-4 border-nexus-dark">
+                    ✓
+                  </div>
+                )}
               </div>
               <div className="text-center">
                 <div className="font-bold text-white uppercase tracking-wider">
