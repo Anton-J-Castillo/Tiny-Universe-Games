@@ -594,16 +594,6 @@ export default function HangmanGame() {
                   {currentWord.trim().split(/\s+/).filter(Boolean).length}
                 </span>
               </div>
-              {currentWord.includes(" ") && (
-                <div className="px-4 py-2 bg-muted/50 border border-border rounded-2xl flex flex-col items-center min-w-[80px]">
-                  <span className="text-[8px] font-black text-muted-foreground uppercase tracking-widest">
-                    Spaces
-                  </span>
-                  <span className="text-sm font-bold text-foreground uppercase">
-                    {currentWord.split(" ").length - 1}
-                  </span>
-                </div>
-              )}
             </div>
           </div>
           <div className="w-full max-w-xl bg-card p-8 rounded-3xl border-4 border-border shadow-xl min-h-[300px]">
