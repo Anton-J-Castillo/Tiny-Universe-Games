@@ -50,9 +50,6 @@ export default function ImposterGame() {
     updateRoom,
     updateRoomState,
     leaveRoom,
-    requestRematch,
-    acceptRematch,
-    declineRematch,
   } = useSupabaseGame<ImposterRoomState, Record<string, unknown>, string>(
     "imposter",
     userId,
@@ -110,6 +107,8 @@ export default function ImposterGame() {
         phase: "DISCUSSION",
         timerStartedAt: Date.now(),
         votes: {}, // Reset votes for next round
+        wordObj: room.state.wordObj, // Explicitly preserve
+        imposterId: room.state.imposterId, // Explicitly preserve
       });
       return;
     }
@@ -118,9 +117,16 @@ export default function ImposterGame() {
       updateRoomState({
         phase: "IMPOSTER_GUESS",
         timerStartedAt: Date.now(),
+        wordObj: room.state.wordObj,
+        imposterId: room.state.imposterId,
       });
     } else {
-      updateRoomState({ phase: "RESULT", winner: "IMPOSTER" });
+      updateRoomState({
+        phase: "RESULT",
+        winner: "IMPOSTER",
+        wordObj: room.state.wordObj,
+        imposterId: room.state.imposterId,
+      });
     }
   }, [isHost, room, updateRoomState]);
 
@@ -143,7 +149,7 @@ export default function ImposterGame() {
       // Force resolve votes if time runs out
       resolveVotes();
     }
-  }, [isHost, room, players.length, phase, updateRoomState, resolveVotes]);
+  }, [isHost, room, players.length, phase, resolveVotes, updateRoomState]);
 
   const sortedPlayers = useMemo(() => {
     return [...players].sort((a, b) => a.user_id.localeCompare(b.user_id));
@@ -239,11 +245,66 @@ export default function ImposterGame() {
 
   const submitWord = useCallback(() => {
     if (!localInput.trim() || !room?.state) return;
+    const submission = localInput.trim();
     updateRoomState({
-      words: { ...(room.state.words || {}), [userId]: localInput.trim() },
+      words: { ...(room.state.words || {}), [userId]: submission },
     });
     setLocalInput("");
-  }, [localInput, userId, room, updateRoomState]);
+
+    // Advance to next speaker or Discussion phase
+    if (isHost && phase === "SPEAKING") {
+      const nextIdx = (room.state.currentSpeakerIdx || 0) + 1;
+      if (nextIdx >= players.length) {
+        updateRoomState({ phase: "DISCUSSION", timerStartedAt: Date.now() });
+      } else {
+        updateRoomState({
+          currentSpeakerIdx: nextIdx,
+          timerStartedAt: Date.now(),
+        });
+      }
+    }
+  }, [
+    localInput,
+    userId,
+    room,
+    updateRoomState,
+    isHost,
+    players.length,
+    phase,
+  ]);
+
+  // Host-side turn advancement: If current speaker has submitted, advance.
+  useEffect(() => {
+    if (isHost && phase === "SPEAKING" && room?.state?.words) {
+      const speakerId = currentSpeaker?.user_id;
+      if (speakerId && room.state.words[speakerId]) {
+        // Current speaker has submitted, advance after a short delay for sync
+        const timer = setTimeout(() => {
+          const nextIdx = (room.state.currentSpeakerIdx || 0) + 1;
+          if (nextIdx >= players.length) {
+            updateRoomState({
+              phase: "DISCUSSION",
+              timerStartedAt: Date.now(),
+            });
+          } else {
+            updateRoomState({
+              currentSpeakerIdx: nextIdx,
+              timerStartedAt: Date.now(),
+            });
+          }
+        }, 1000);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [
+    isHost,
+    phase,
+    room?.state?.words,
+    room?.state?.currentSpeakerIdx,
+    currentSpeaker,
+    players.length,
+    updateRoomState,
+  ]);
 
   const castVote = useCallback(
     (targetId: string) => {
@@ -441,7 +502,9 @@ export default function ImposterGame() {
             <h4 className="text-sm font-black text-muted-foreground uppercase tracking-widest">
               {currentSpeaker?.user_id === userId
                 ? "Your Turn! Transmit a word related to the secret concept."
-                : `Waiting for ${currentSpeaker?.username} to transmit...`}
+                : currentSpeaker
+                  ? `Waiting for ${currentSpeaker.username} to transmit...`
+                  : "Scanning for next agent..."}
             </h4>
           </div>
 
@@ -691,11 +754,15 @@ export default function ImposterGame() {
                           updateRoomState({
                             phase: "RESULT",
                             winner: "IMPOSTER",
+                            wordObj: room?.state?.wordObj,
+                            imposterId: room?.state?.imposterId,
                           });
                         } else {
                           updateRoomState({
                             phase: "RESULT",
                             winner: "CITIZENS",
+                            wordObj: room?.state?.wordObj,
+                            imposterId: room?.state?.imposterId,
                           });
                         }
                       }}
@@ -726,7 +793,7 @@ export default function ImposterGame() {
                     Secret Word Was
                   </div>
                   <div className="text-6xl sm:text-7xl font-black text-nexus-cyan underline decoration-red-500">
-                    {room?.state?.wordObj?.word}
+                    {room?.state?.wordObj?.word || "REVEALING..."}
                   </div>
                 </div>
                 <div className="relative z-10 mt-8">

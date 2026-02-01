@@ -147,7 +147,11 @@ export default function InfiltratorGame() {
 
       if (data) {
         const rooms: InfiltratorRoom[] = (
-          data as Array<{ code: string; host_id: string; state: any }>
+          data as Array<{
+            code: string;
+            host_id: string;
+            state: Record<string, unknown>;
+          }>
         ).map((d) => ({
           code: d.code,
           name: (d.state?.name as string) || "Infiltrator Ship",
@@ -159,8 +163,8 @@ export default function InfiltratorGame() {
           totalTasks: 0,
           tasksNeeded: 0,
           isPrivate: (d.state?.isPrivate as boolean) || false,
-          settings: d.state?.settings,
-          phaseTimer: d.state?.phaseTimer || 0,
+          settings: d.state?.settings as InfiltratorSettings,
+          phaseTimer: (d.state?.phaseTimer as number) || 0,
           movementLogs: [],
           messages: [],
           votes: {},
@@ -280,8 +284,12 @@ export default function InfiltratorGame() {
           messages: [...currentMessages, msg],
         });
       }
+
+      if (action === "READY_TO_START") {
+        await setReady(true);
+      }
     },
-    [room, me, userId, username, setPlayerMetadata, updateRoomState],
+    [room, me, userId, username, setPlayerMetadata, updateRoomState, setReady],
   );
 
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
