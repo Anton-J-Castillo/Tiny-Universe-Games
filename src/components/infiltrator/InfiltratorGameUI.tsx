@@ -2152,31 +2152,31 @@ export default function InfiltratorGameUI({
             className="fixed inset-0 h-dvh max-h-dvh z-500 bg-black bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] overflow-hidden flex flex-col"
           >
             {/* Header */}
-            <div className="p-8 bg-nexus-dark/80 backdrop-blur-xl border-b border-white/10 flex justify-between items-center">
-              <div className="flex flex-col">
-                <h1 className="text-4xl font-black italic text-white uppercase tracking-tighter shadow-2xl">
+            <div className="p-4 md:p-8 bg-nexus-dark/80 backdrop-blur-xl border-b border-white/10 flex flex-col md:flex-row justify-between items-center gap-4 shrink-0">
+              <div className="flex flex-col text-center md:text-left">
+                <h1 className="text-2xl md:text-4xl font-black italic text-white uppercase tracking-tighter shadow-2xl">
                   Emergency <span className="text-yellow-500">Meeting</span>
                 </h1>
-                <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mt-1">
+                <p className="text-[10px] md:text-xs font-bold text-gray-500 uppercase tracking-widest mt-1">
                   Location: Ship Cafeteria • Status: Deliberation
                 </p>
               </div>
-              <div className="flex items-center gap-6">
-                <div className="flex flex-col items-end">
-                  <span className="text-[10px] font-black text-nexus-blue uppercase tracking-widest leading-none mb-1">
+              <div className="flex items-center gap-4 md:gap-6">
+                <div className="flex flex-col items-center md:items-end">
+                  <span className="text-[8px] md:text-[10px] font-black text-nexus-blue uppercase tracking-widest leading-none mb-1">
                     Discussion Timer
                   </span>
-                  <div className="text-3xl font-black tabular-nums text-white">
+                  <div className="text-xl md:text-3xl font-black tabular-nums text-white">
                     {Math.floor(room.phaseTimer / 60)}:
                     {(room.phaseTimer % 60).toString().padStart(2, "0")}
                   </div>
                 </div>
-                <div className="w-px h-12 bg-white/10" />
-                <div className="flex flex-col items-start px-6 py-2 bg-nexus-blue/10 border border-nexus-blue/30 rounded-2xl">
+                <div className="hidden md:block w-px h-12 bg-white/10" />
+                <div className="flex flex-col items-start px-4 py-1.5 md:px-6 md:py-2 bg-nexus-blue/10 border border-nexus-blue/30 rounded-2xl">
                   <span className="text-[8px] font-black text-nexus-blue uppercase tracking-widest mb-1">
                     System Alert
                   </span>
-                  <span className="text-xs font-bold text-white uppercase">
+                  <span className="text-[10px] md:text-xs font-bold text-white uppercase">
                     Comms Active
                   </span>
                 </div>
@@ -2185,7 +2185,7 @@ export default function InfiltratorGameUI({
 
             <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
               {/* Left Side: Crew List & Voting */}
-              <div className="w-full md:w-1/2 p-4 md:p-8 overflow-y-auto space-y-4 bg-black/40 border-b md:border-b-0 md:border-r border-white/5 h-1/2 md:h-full">
+              <div className="w-full md:w-1/2 p-4 md:p-8 overflow-y-auto space-y-4 bg-black/40 border-b md:border-b-0 md:border-r border-white/5 flex-1 min-h-0">
                 <h3 className="text-sm font-black text-white uppercase tracking-widest mb-6 flex items-center gap-3">
                   <span className="w-2 h-2 rounded-full bg-nexus-blue animate-pulse" />
                   Select to Vote
@@ -2282,7 +2282,7 @@ export default function InfiltratorGameUI({
               </div>
 
               {/* Right Side: Public Chat */}
-              <div className="w-full md:w-1/2 flex flex-col bg-nexus-dark/30 relative h-1/2 md:h-full">
+              <div className="w-full md:w-1/2 flex flex-col bg-nexus-dark/30 relative flex-1 min-h-0">
                 <div className="p-6 border-b border-white/10 flex justify-between items-center">
                   <h3 className="text-sm font-black text-white uppercase tracking-widest flex items-center gap-3">
                     <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
@@ -2352,7 +2352,7 @@ export default function InfiltratorGameUI({
                 </div>
 
                 {/* Chat Input */}
-                <div className="p-8 bg-black/40 backdrop-blur-3xl border-t border-white/10">
+                <div className="p-4 md:p-8 bg-black/40 backdrop-blur-3xl border-t border-white/10 shrink-0">
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -2361,19 +2361,19 @@ export default function InfiltratorGameUI({
                         setChatInput("");
                       }
                     }}
-                    className="flex gap-4"
+                    className="flex gap-2 md:gap-4"
                   >
                     <input
                       type="text"
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
                       placeholder="Enter decryption stream..."
-                      className="flex-1 bg-black/60 border border-white/10 rounded-2xl px-6 py-4 text-sm font-medium focus:outline-none focus:border-nexus-blue/50 focus:shadow-[0_0_30px_rgba(59,130,246,0.1)] transition-all placeholder:text-gray-600"
+                      className="flex-1 bg-black/60 border border-white/10 rounded-xl md:rounded-2xl px-4 md:px-6 py-3 md:py-4 text-xs md:text-sm font-medium focus:outline-none focus:border-nexus-blue/50 focus:shadow-[0_0_30px_rgba(59,130,246,0.1)] transition-all placeholder:text-gray-600"
                     />
                     <button
                       type="submit"
                       disabled={!chatInput.trim()}
-                      className="px-8 bg-nexus-blue text-black font-black uppercase tracking-widest rounded-2xl hover:bg-white transition-all shadow-[0_0_30px_rgba(59,130,246,0.2)] active:scale-95 disabled:opacity-30 disabled:grayscale"
+                      className="px-4 md:px-8 bg-nexus-blue text-black font-black uppercase text-[10px] md:text-xs tracking-widest rounded-xl md:rounded-2xl hover:bg-white transition-all shadow-[0_0_30px_rgba(59,130,246,0.2)] active:scale-95 disabled:opacity-30 disabled:grayscale"
                     >
                       Send
                     </button>

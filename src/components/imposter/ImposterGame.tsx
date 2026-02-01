@@ -439,7 +439,7 @@ export default function ImposterGame() {
   return (
     <div className="flex flex-col items-center gap-4 py-4 px-4 max-w-6xl mx-auto w-full h-dvh max-h-dvh overflow-hidden">
       {/* Game Header */}
-      <div className="w-full bg-card p-6 rounded-3xl border-4 border-border flex justify-between items-center shadow-lg relative">
+      <div className="w-full bg-card p-4 md:p-6 rounded-2xl md:rounded-3xl border-4 border-border flex justify-between items-center shadow-lg relative shrink-0">
         <button
           onClick={handleExit}
           className="absolute -top-12 left-0 text-muted-foreground hover:text-foreground font-black uppercase text-xs tracking-widest"
@@ -469,20 +469,20 @@ export default function ImposterGame() {
         phase === "DISCUSSION" ||
         phase === "VOTING" ||
         phase === "IMPOSTER_GUESS") && (
-        <div className="w-full bg-card border-4 border-red-500/20 p-8 rounded-[2.5rem] shadow-xl text-center relative overflow-hidden">
+        <div className="w-full bg-card border-4 border-red-500/20 p-4 md:p-8 rounded-[1.5rem] md:rounded-[2.5rem] shadow-xl text-center relative overflow-hidden shrink-0">
           <div className="absolute top-0 inset-x-0 h-1 bg-linear-to-r from-transparent via-red-500/50 to-transparent" />
           <div className="space-y-2">
             <span className="text-[10px] font-black text-red-500 uppercase tracking-[0.4em]">
               Confidential Protocol
             </span>
-            <h3 className="text-4xl sm:text-6xl font-black italic text-foreground tracking-tighter uppercase animate-in fade-in zoom-in duration-500">
+            <h3 className="text-2xl md:text-6xl font-black italic text-foreground tracking-tighter uppercase animate-in fade-in zoom-in duration-500">
               {room?.state?.imposterId === undefined
                 ? "PREPARING MISSION..."
                 : isImposter
                   ? "YOU ARE THE IMPOSTER"
                   : "YOU ARE A CITIZEN"}
             </h3>
-            <div className="mt-8 p-6 bg-muted rounded-2xl border-2 border-border inline-block min-w-[200px] shadow-sm">
+            <div className="mt-4 md:mt-8 p-4 md:p-6 bg-muted rounded-2xl border-2 border-border inline-block min-w-[150px] shadow-sm">
               <span className="text-xs font-black text-muted-foreground uppercase block mb-1">
                 Target Concept
               </span>
@@ -610,7 +610,7 @@ export default function ImposterGame() {
         phase === "RESULT") && (
         <div className="w-full flex flex-col gap-4 flex-1 min-h-0 overflow-hidden">
           {/* Top Section: Mission Log (Evidence) */}
-          <div className="w-full bg-card border-4 border-border rounded-[2.5rem] p-6 shadow-xl overflow-x-auto">
+          <div className="w-full bg-card border-4 border-border rounded-[1.5rem] md:rounded-[2.5rem] p-4 md:p-6 shadow-xl overflow-x-auto shrink-0 scrollbar-hide">
             <h4 className="text-xs font-black text-muted-foreground uppercase mb-4 tracking-widest border-b border-border pb-2">
               Mission Log & Evidence
             </h4>
@@ -618,7 +618,7 @@ export default function ImposterGame() {
               {sortedPlayers.map((p) => (
                 <div
                   key={p.user_id}
-                  className={`flex-none w-48 p-4 rounded-2xl border-2 transition-all ${
+                  className={`flex-none w-36 md:w-48 p-3 md:p-4 rounded-xl md:rounded-2xl border-2 transition-all ${
                     phase === "VOTING" &&
                     p.user_id !== userId &&
                     !room?.state?.votes?.[userId]

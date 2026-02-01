@@ -616,7 +616,7 @@ export default function DrawItGame() {
     );
 
   return (
-    <div className="flex flex-col gap-4 py-4 px-4 sm:px-8 max-w-full mx-auto w-full min-h-screen bg-background text-foreground relative">
+    <div className="flex flex-col gap-3 py-4 px-4 sm:px-8 max-w-full mx-auto w-full h-dvh max-h-dvh bg-background text-foreground relative overflow-hidden">
       <AnimatePresence>
         {showLandscapeWarning && (
           <motion.div
@@ -650,7 +650,7 @@ export default function DrawItGame() {
       </AnimatePresence>
 
       {/* Horizontal Score HUD - Expanded for wide screens */}
-      <div className="w-full flex items-center justify-between bg-card p-5 rounded-2xl border-4 border-border shadow-xl">
+      <div className="w-full flex items-center justify-between bg-card p-3 md:p-5 rounded-2xl border-4 border-border shadow-xl shrink-0">
         <div className="flex items-center gap-8">
           <div className="flex items-center gap-3 shrink-0">
             <span className="text-xs font-black text-kid-blue uppercase tracking-widest italic">
@@ -676,8 +676,8 @@ export default function DrawItGame() {
 
       <div className="flex flex-col lg:flex-row gap-6 w-full flex-1">
         {/* Sidebar: Players & Guesses - High density */}
-        <div className="w-full lg:w-80 flex flex-col gap-4">
-          <div className="bg-card p-6 rounded-[2.5rem] border-4 border-border flex flex-col gap-4 shadow-xl">
+        <div className="w-full lg:w-80 flex flex-col gap-4 min-h-0">
+          <div className="bg-card p-4 md:p-6 rounded-[2rem] md:rounded-[2.5rem] border-4 border-border flex flex-col gap-2 md:gap-4 shadow-xl shrink-0">
             <div className="flex justify-between items-center">
               <h2 className="text-2xl font-black italic text-foreground uppercase tracking-tighter">
                 Squad
@@ -686,7 +686,7 @@ export default function DrawItGame() {
                 {dbPlayers.length} Linked
               </span>
             </div>
-            <div className="flex flex-col gap-3">
+            <div className="flex lg:flex-col gap-2 overflow-x-auto lg:overflow-x-visible pb-2 lg:pb-0 scrollbar-hide">
               {sortedPlayers.map((p) => (
                 <div
                   key={p.user_id}
@@ -712,7 +712,7 @@ export default function DrawItGame() {
             </div>
           </div>
 
-          <div className="flex-1 bg-card p-6 rounded-[2.5rem] border-4 border-border flex flex-col gap-4 overflow-hidden shadow-xl min-h-[300px]">
+          <div className="flex-1 bg-card p-4 md:p-6 rounded-[2rem] md:rounded-[2.5rem] border-4 border-border flex flex-col gap-2 md:gap-4 overflow-hidden shadow-xl min-h-0">
             <h2 className="text-2xl font-black italic text-muted-foreground uppercase tracking-tighter">
               Radio Chatter
             </h2>
@@ -756,7 +756,7 @@ export default function DrawItGame() {
         </div>
 
         {/* Main: Canvas - Maximized Space */}
-        <div className="flex-1 bg-muted p-6 rounded-[2.5rem] border-4 border-border flex flex-col gap-4 items-center justify-center relative shadow-xl overflow-hidden min-h-[500px]">
+        <div className="flex-2 bg-muted p-4 md:p-6 rounded-[2rem] md:rounded-[2.5rem] border-4 border-border flex flex-col gap-4 items-center justify-center relative shadow-xl overflow-hidden min-h-0">
           {/* CENTERED HEADER */}
           <div className="flex flex-col w-full relative mb-4">
             {/* Top Row: Timer & End Session (Mobile) / Absolute Sides (Desktop) */}
