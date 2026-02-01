@@ -384,7 +384,7 @@ export default function InfiltratorGameUI({
   // Tasks for this specific room
   const roomTasks = me.tasks.filter((t) => t.room === me.currentRoom);
   return (
-    <div className="fixed inset-0 h-dvh max-h-dvh z-100 flex bg-black overflow-hidden selection:bg-nexus-blue/30">
+    <div className="fixed inset-0 z-100 flex bg-black selection:bg-nexus-blue/30 overflow-y-auto custom-scrollbar md:overflow-hidden">
       {/* SIDEBAR TOGGLES - REPOSITIONED (HIDDEN IF DEAD/SPECTATING) */}
       {!me.isDead && !isSpectating && (
         <>
@@ -2149,7 +2149,7 @@ export default function InfiltratorGameUI({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 h-dvh max-h-dvh z-500 bg-black bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] overflow-hidden flex flex-col"
+            className="fixed inset-0 z-500 bg-black bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] overflow-y-auto md:overflow-hidden flex flex-col"
           >
             {/* Header */}
             <div className="p-4 md:p-8 bg-nexus-dark/80 backdrop-blur-xl border-b border-white/10 flex flex-col md:flex-row justify-between items-center gap-4 shrink-0">
@@ -2185,7 +2185,7 @@ export default function InfiltratorGameUI({
 
             <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
               {/* Left Side: Crew List & Voting */}
-              <div className="w-full md:w-1/2 p-4 md:p-8 overflow-y-auto space-y-4 bg-black/40 border-b md:border-b-0 md:border-r border-white/5 flex-1 min-h-0">
+              <div className="w-full md:w-1/2 p-4 md:p-8 overflow-y-auto space-y-4 bg-black/40 border-b md:border-b-0 md:border-r border-white/5 h-[400px] md:h-auto md:flex-1 md:min-h-0">
                 <h3 className="text-sm font-black text-white uppercase tracking-widest mb-6 flex items-center gap-3">
                   <span className="w-2 h-2 rounded-full bg-nexus-blue animate-pulse" />
                   Select to Vote
@@ -2282,7 +2282,7 @@ export default function InfiltratorGameUI({
               </div>
 
               {/* Right Side: Public Chat */}
-              <div className="w-full md:w-1/2 flex flex-col bg-nexus-dark/30 relative flex-1 min-h-0">
+              <div className="w-full md:w-1/2 flex flex-col bg-nexus-dark/30 relative h-[450px] md:h-auto md:flex-1 md:min-h-0">
                 <div className="p-6 border-b border-white/10 flex justify-between items-center">
                   <h3 className="text-sm font-black text-white uppercase tracking-widest flex items-center gap-3">
                     <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />

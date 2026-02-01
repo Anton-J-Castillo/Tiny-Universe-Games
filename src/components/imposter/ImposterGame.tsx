@@ -437,7 +437,7 @@ export default function ImposterGame() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-4 py-4 px-4 max-w-6xl mx-auto w-full h-dvh max-h-dvh overflow-hidden">
+    <div className="flex flex-col items-center gap-4 py-4 px-4 max-w-6xl mx-auto w-full min-h-screen">
       {/* Game Header */}
       <div className="w-full bg-card p-4 md:p-6 rounded-2xl md:rounded-3xl border-4 border-border flex justify-between items-center shadow-lg relative shrink-0">
         <button
@@ -608,7 +608,7 @@ export default function ImposterGame() {
         phase === "VOTING" ||
         phase === "IMPOSTER_GUESS" ||
         phase === "RESULT") && (
-        <div className="w-full flex flex-col gap-4 flex-1 min-h-0 overflow-hidden">
+        <div className="w-full flex flex-col gap-4 flex-1">
           {/* Top Section: Mission Log (Evidence) */}
           <div className="w-full bg-card border-4 border-border rounded-[1.5rem] md:rounded-[2.5rem] p-4 md:p-6 shadow-xl overflow-x-auto shrink-0 scrollbar-hide">
             <h4 className="text-xs font-black text-muted-foreground uppercase mb-4 tracking-widest border-b border-border pb-2">
@@ -664,7 +664,7 @@ export default function ImposterGame() {
           </div>
 
           {/* Bottom Section: Chat / Guess Area */}
-          <div className="flex-1 flex flex-col bg-card border-4 border-border rounded-[2.5rem] p-4 md:p-6 shadow-xl min-h-0 h-full overflow-hidden">
+          <div className="flex-1 flex flex-col bg-card border-4 border-border rounded-[2.5rem] p-4 md:p-6 shadow-xl h-[500px] md:h-auto md:min-h-0 overflow-hidden">
             {phase === "DISCUSSION" || phase === "VOTING" ? (
               <div className="flex flex-col h-full gap-4">
                 <div className="flex justify-between items-center border-b border-border pb-4">
