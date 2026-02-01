@@ -9,6 +9,7 @@ import { WordDisplay } from "./WordDisplay";
 import { Keyboard } from "./Keyboard";
 import { motion, AnimatePresence } from "framer-motion";
 import { HangmanWordSetup } from "./HangmanWordSetup";
+import { getPersistentGuestId } from "@/lib/multiplayer/identity";
 
 type GameMode = "SOLO" | "ONLINE" | null;
 const MAX_MISTAKES = 6;
@@ -25,10 +26,8 @@ interface HangmanRoomState extends Record<string, unknown> {
   rematch_accepted_by?: string | null;
 }
 
-import { getPersistentGuestId } from "@/lib/multiplayer/identity";
-
 export default function HangmanGame() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [userId] = useState(() => user?.id || getPersistentGuestId());
   const username = useMemo(() => {
     return (
@@ -78,11 +77,8 @@ export default function HangmanGame() {
   const isSolo = mode === "SOLO";
   const opponent = useMemo(() => {
     if (mode !== "ONLINE") return null;
-    // Find the player that ISN'T me.
     const other = dbPlayers.find((p) => p.user_id !== userId);
     if (other) return other;
-
-    // Fallback: If we have 2 players but find failed (ID mismatch?), return the one that isn't at our index
     if (dbPlayers.length === 2) {
       const myIdx = dbPlayers.findIndex((p) => p.user_id === userId);
       return dbPlayers[myIdx === 0 ? 1 : 0];
@@ -138,7 +134,6 @@ export default function HangmanGame() {
     if (dbPlayers.length < 2) return "WAITING_OPPONENT";
     if (dbRoom.status === "FINISHED") return "RESULTS";
     if (!dbRoom.state?.word) return isMaker ? "SETUP" : "WAITING_FOR_WORD";
-    // Unified PLAYING phase for everyone if word exists
     return "PLAYING";
   }, [mode, dbRoom, internalSearching, dbPlayers.length, isMaker]);
 
@@ -177,18 +172,12 @@ export default function HangmanGame() {
       !dbRoom.state?.makerId &&
       dbRoom.host_id === userId
     ) {
-      // Sort players first to have a stable order, then pick one randomly
       const sorted = [...dbPlayers].sort((a, b) =>
         a.user_id.localeCompare(b.user_id),
       );
       const isFirstSortedMaker = Math.random() > 0.5;
       const maker = sorted[isFirstSortedMaker ? 0 : 1];
       const guesser = sorted[isFirstSortedMaker ? 1 : 0];
-
-      console.log("[HangmanGame] Initializing roles:", {
-        maker: maker.user_id,
-        guesser: guesser.user_id,
-      });
 
       updateRoomState({
         makerId: maker.user_id,
@@ -217,38 +206,16 @@ export default function HangmanGame() {
         mode === "ONLINE" &&
         rematchAcceptedBy !== rematchRequestedBy
       ) {
-        console.log("[HangmanGame] Rematch transition triggered by host:", {
-          requestedBy: rematchRequestedBy,
-          acceptedBy: rematchAcceptedBy,
-        });
-        const prevMakerId = dbRoom.state?.makerId;
-        const prevGuesserId = dbRoom.state?.guesserId;
-        const result = dbRoom.state?.result as string | undefined;
-        const currentScores = dbRoom.state?.scores || {};
-        const newScores = { ...currentScores };
-
-        if (!prevMakerId || !prevGuesserId) return;
-
-        // Award point for previous round if finished
-        if (dbRoom.status === "FINISHED") {
-          if (result === "GUESSER_WIN" && prevGuesserId) {
-            newScores[prevGuesserId] = (newScores[prevGuesserId] || 0) + 1;
-          } else if (result === "MAKER_WIN" && prevMakerId) {
-            newScores[prevMakerId] = (newScores[prevMakerId] || 0) + 1;
-          }
-        }
-
-        // Swap roles and reset for next round - atomic update through updateRoom
+        // Atomic transition to next round
         await updateRoom({
-          status: "PLAYING" as const,
+          status: "PLAYING",
           state: {
             ...dbRoom.state,
-            makerId: prevGuesserId,
-            guesserId: prevMakerId,
+            makerId: dbRoom.state?.guesserId, // Swap Roles
+            guesserId: dbRoom.state?.makerId, // Swap Roles
             word: "",
             category: "",
             guessedLetters: [],
-            scores: newScores,
             result: null,
             rematch_requested_by: null,
             rematch_accepted_by: null,
@@ -302,12 +269,29 @@ export default function HangmanGame() {
           );
 
         if (wordWon || newIncorrect.length >= MAX_MISTAKES) {
+          const isWin = wordWon;
+          const currentScores = dbRoom?.state?.scores || {};
+          const newScores = { ...currentScores };
+
+          if (isWin && isGuesser) {
+            newScores[userId] = (newScores[userId] || 0) + 1;
+          } else if (!isWin && isMaker) {
+            newScores[userId] = (newScores[userId] || 0) + 1;
+          } else if (isWin && isMaker) {
+            const oppId = opponent?.user_id;
+            if (oppId) newScores[oppId] = (newScores[oppId] || 0) + 1;
+          } else if (!isWin && isGuesser) {
+            const oppId = opponent?.user_id;
+            if (oppId) newScores[oppId] = (newScores[oppId] || 0) + 1;
+          }
+
           updateRoom({
             status: "FINISHED",
             state: {
               ...(dbRoom?.state || {}),
-              result: wordWon ? "GUESSER_WIN" : "MAKER_WIN",
+              result: isWin ? "GUESSER_WIN" : "MAKER_WIN",
               guessedLetters: nextGuessed,
+              scores: newScores,
             },
           });
         }
@@ -321,6 +305,9 @@ export default function HangmanGame() {
       isWinner,
       isLoser,
       isMaker,
+      isGuesser,
+      userId,
+      opponent,
       guessedLetters,
       currentWord,
       updateRoom,
@@ -336,6 +323,14 @@ export default function HangmanGame() {
     setSoloGuessed([]);
     setSoloStatus("PLAYING");
   };
+
+  if (authLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[80vh]">
+        <div className="w-16 h-16 border-4 border-nexus-cyan border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   if (!mode) {
     return (
